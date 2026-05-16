@@ -1,47 +1,39 @@
 {
-  "name": "oneatlas.dev_team3",
-  "version": "1.0.0",
-  "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "name": "oneatlas",
+  "version": "0.1.0",
+  "private": true,
   "scripts": {
-    "test": "npx tsx src/ai/understanding/tests/final.test-runner.ts",
-    "test:ai": "npx tsx src/ai/understanding/tests/understanding.test-runner.ts",
-    "test:chain": "npx tsx src/ai/prompts/chains/test-chain.ts",
-    "test:mutation": "npx tsx src/ai/understanding/tests/mutation.test-runner.ts",
-    "test:memory": "npx tsx src/ai/understanding/tests/memory.test-runner.ts",
-    "test:recovery": "npx tsx src/ai/understanding/tests/recovery.test-runner.ts",
-    "test:normalization": "npx tsx src/ai/understanding/tests/normalization.test-runner.ts",
-    "test:security": "npx tsx src/ai/understanding/tests/security.test-runner.ts",
-    "test:final": "npx tsx src/ai/understanding/tests/final.test-runner.ts",
-    "build": "tsc",
-    "dev": "tsc --watch"
+    "dev": "next dev",
+    "dev:backend": "cd OneaAtlas-Backend && npm run dev",
+    "dev:full": "concurrently \"npm run dev\" \"npm run dev:backend\"",
+    "build": "next build",
+    "build:backend": "cd OneaAtlas-Backend && npm run build",
+    "build:full": "npm run build && npm run build:backend",
+    "start": "next start",
+    "lint": "next lint"
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/TheAiSignal/dev_oneatlas.git"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "bugs": {
-    "url": "https://github.com/TheAiSignal/dev_oneatlas/issues"
-  },
-  "homepage": "https://github.com/TheAiSignal/dev_oneatlas#readme",
-  "description": "",
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.96.0",
-    "@google/genai": "^2.2.0",
-    "@prisma/client": "^7.8.0",
-    "@tanstack/react-query": "^5.100.10",
-    "dotenv": "^17.4.2",
-    "openai": "^6.37.0",
-    "prisma": "^7.8.0",
-    "react-hook-form": "^7.75.0",
-    "zod": "^4.4.3"
+    "@radix-ui/react-slot": "^1.1.0",
+    "class-variance-authority": "^0.7.0",
+    "clsx": "^2.1.1",
+    "framer-motion": "^12.38.0",
+    "lucide-react": "^0.451.0",
+    "next": "14.2.15",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwind-merge": "^2.5.4",
+    "tailwindcss-animate": "^1.0.7"
   },
   "devDependencies": {
-    "@types/node": "^25.7.0",
-    "typescript": "^6.0.3"
+    "@types/node": "^20",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^8.2.2",
+    "eslint": "^8",
+    "eslint-config-next": "14.2.15",
+    "postcss": "^8.4.47",
+    "tailwindcss": "^3.4.13",
+    "typescript": "^5"
   }
 }

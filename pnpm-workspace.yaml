@@ -1,0 +1,3 @@
+packages:
+  - 'OneaAtlas-Backend/apps/*'
+  - 'OneaAtlas-Backend/packages/*'

@@ -1,0 +1,42 @@
+version: "3.8"
+
+services:
+  # PostgreSQL Database (Neon compatible)
+  postgres:
+    image: postgres:16-alpine
+    container_name: oneatlas-db
+    environment:
+      POSTGRES_DB: oneatlas
+      POSTGRES_USER: oneatlas
+      POSTGRES_PASSWORD: oneatlas_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oneatlas"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache (Upstash compatible)
+  redis:
+    image: redis:7-alpine
+    container_name: oneatlas-cache
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - redis_data:/data
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  default:
+    name: oneatlas-network
