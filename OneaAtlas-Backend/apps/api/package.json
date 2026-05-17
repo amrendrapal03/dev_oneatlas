@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev --port 3001",
     "build": "next build",
-    "build:pages": "npx @cloudflare/next-on-pages",
+    "build:pages": "cd ../../packages/db && npx prisma generate && cd ../../apps/api && npx @cloudflare/next-on-pages",
     "preview": "npx wrangler pages dev .vercel/output/static --compatibility-flags=nodejs_compat",
     "deploy": "npx wrangler pages deploy .vercel/output/static --project-name=oneatlas-api",
     "start": "next start --port 3001",

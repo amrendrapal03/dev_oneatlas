@@ -1,9 +1,7 @@
 name = "oneatlas-frontend"
 compatibility_date = "2024-12-01"
 compatibility_flags = ["nodejs_compat"]
-
-# Pages will pick up the output from @cloudflare/next-on-pages automatically
-# No [build] section needed — build is handled by the Pages build command
+pages_build_output_dir = ".vercel/output/static"
 
 [vars]
 ENVIRONMENT = "production"
