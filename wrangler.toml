@@ -1,0 +1,63 @@
+name = "oneatlas-api"
+main = "OneaAtlas-Backend/apps/api/src/index.ts"
+compatibility_date = "2024-12-01"
+type = "service"
+
+# Workers configuration
+[env.production]
+name = "oneatlas-api-prod"
+routes = [
+  { pattern = "api.oneatlas.app/*", zone_name = "oneatlas.app" }
+]
+vars = { ENVIRONMENT = "production" }
+
+[env.staging]
+name = "oneatlas-api-staging"
+routes = [
+  { pattern = "staging-api.oneatlas.app/*", zone_name = "oneatlas.app" }
+]
+vars = { ENVIRONMENT = "staging" }
+
+# Build configuration
+[build]
+command = "cd OneaAtlas-Backend && pnpm build"
+cwd = "./"
+
+# Environment & bindings
+[env.production.vars]
+ENVIRONMENT = "production"
+API_URL = "https://api.oneatlas.app"
+FRONTEND_URL = "https://oneatlas.app"
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+API_URL = "https://staging-api.oneatlas.app"
+FRONTEND_URL = "https://staging.oneatlas.app"
+
+# Durable Objects (for multi-tenant isolation)
+[[durable_objects.bindings]]
+name = "TENANT_ROUTER"
+class_name = "TenantRouter"
+script_name = "oneatlas-tenant-router"
+
+# R2 Storage bindings
+[[r2_buckets]]
+binding = "R2_BUCKET"
+bucket_name = "oneatlas-storage-prod"
+jurisdiction = "eu"
+
+[[r2_buckets]]
+binding = "R2_BUCKET_GENERATED_APPS"
+bucket_name = "oneatlas-generated-apps"
+jurisdiction = "eu"
+
+# Queue bindings (Cloudflare Queues)
+[[queues.consumers]]
+queue = "deployment-queue"
+max_batch_size = 10
+max_batch_timeout = 30
+max_retries = 3
+dead_letter_queue = "deployment-queue-dlq"
+
+# Analytics Engine (for monitoring)
+analytics = true

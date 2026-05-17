@@ -1,0 +1,22 @@
+/*
+ * Cloudflare Pages Redirects Configuration
+ * Routes requests to appropriate APIs and handles SPA routing
+ */
+
+# API routing - routes to Cloudflare Workers
+/api/* https://api.oneatlas.app/api/:splat 200
+/api-dev/* https://staging-api.oneatlas.app/api/:splat 200
+
+# Health check endpoints
+/health https://api.oneatlas.app/health 200
+/ready https://api.oneatlas.app/ready 200
+
+# Admin panel (optional separate deployment)
+/admin/* https://admin.oneatlas.app/:splat 200
+
+# Generated apps - routes to specific subdomains
+# Pattern: /app/[appname] -> https://[appname].oneatlas.app
+# (Implemented via Cloudflare Worker routing)
+
+# SPA routing - catch-all for frontend routes
+/* /index.html 200
