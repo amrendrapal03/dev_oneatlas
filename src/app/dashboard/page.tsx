@@ -1,14 +1,16 @@
 import Link from "next/link";
+import { UserButton } from "@clerk/nextjs";
 import { Logo } from "@/components/landing/logo";
 import { Button } from "@/components/ui/button";
 
 export default function DashboardPage() {
   return (
     <main className="min-h-screen bg-[#FAFBFF] flex flex-col">
-      <header className="px-8 py-5 border-b border-[#EDF1F6] bg-white">
+      <header className="px-8 py-5 border-b border-[#EDF1F6] bg-white flex items-center justify-between">
         <Link href="/" className="inline-block">
           <Logo />
         </Link>
+        <UserButton afterSignOutUrl="/" />
       </header>
       <div className="flex-1 flex items-center justify-center px-6">
         <div className="max-w-md text-center">
@@ -24,7 +26,7 @@ export default function DashboardPage() {
             Dashboard
           </h1>
           <p className="mt-3 text-[#425466] leading-relaxed">
-            This route is reserved for your authenticated dashboard. The marketing site is fully built — connect your auth provider and projects API to populate this page.
+            Welcome to your workspace. Start building your first AI-powered internal tool.
           </p>
           <div className="mt-6 flex gap-3 justify-center">
             <Button asChild variant="outline">

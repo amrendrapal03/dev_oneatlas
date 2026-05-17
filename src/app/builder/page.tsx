@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { UserButton } from "@clerk/nextjs";
 import { Logo } from "@/components/landing/logo";
 import { Button } from "@/components/ui/button";
 
@@ -9,9 +10,12 @@ export default function BuilderPage() {
         <Link href="/" className="inline-block">
           <Logo />
         </Link>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/dashboard">Dashboard</Link>
-        </Button>
+        <div className="flex items-center gap-4">
+          <Button asChild variant="outline" size="sm">
+            <Link href="/dashboard">Dashboard</Link>
+          </Button>
+          <UserButton afterSignOutUrl="/" />
+        </div>
       </header>
       <div className="flex-1 flex items-center justify-center px-6">
         <div className="max-w-md text-center">
