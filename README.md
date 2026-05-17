@@ -13,12 +13,11 @@ OneAtlas is organized as a decoupled, unified monorepo:
 
 ```mermaid
 graph TD
-    A[Next.js 14 Frontend Client] -- SSE Stream --> B[apps/api: Edge API Server]
-    B -- Configures --> C[@oneatlas/db: Prisma + Neon Postgres]
-    B -- Calls --> D[@oneatlas/ai: Unified AI Gateway]
-    D -- Cache Lookup --> E[Upstash Redis Cache]
-    D -- Load Balances & Retries --> F[AI API Providers]
-end
+    A["Next.js 14 Frontend Client"] -- SSE Stream --> B["apps/api: Edge API Server"]
+    B -- Configures --> C["@oneatlas/db: Prisma + Neon Postgres"]
+    B -- Calls --> D["@oneatlas/ai: Unified AI Gateway"]
+    D -- Cache Lookup --> E["Upstash Redis Cache"]
+    D -- Load Balances & Retries --> F["AI API Providers"]
 ```
 
 ---
