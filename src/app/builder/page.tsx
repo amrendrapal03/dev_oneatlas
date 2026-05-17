@@ -14,7 +14,7 @@ export default function BuilderPage() {
           <Button asChild variant="outline" size="sm">
             <Link href="/dashboard">Dashboard</Link>
           </Button>
-          <UserButton afterSignOutUrl="/" />
+          <UserButton />
         </div>
       </header>
       <div className="flex-1 flex items-center justify-center px-6">

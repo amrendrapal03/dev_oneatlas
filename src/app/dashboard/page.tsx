@@ -10,7 +10,7 @@ export default function DashboardPage() {
         <Link href="/" className="inline-block">
           <Logo />
         </Link>
-        <UserButton afterSignOutUrl="/" />
+        <UserButton />
       </header>
       <div className="flex-1 flex items-center justify-center px-6">
         <div className="max-w-md text-center">
