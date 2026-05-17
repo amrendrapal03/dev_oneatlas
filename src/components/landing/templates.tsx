@@ -327,7 +327,7 @@ function ChecklistPreview({ hover }: { hover: boolean }) {
               <span style={{width:14,height:14,borderRadius:4,border:isDone?"1.5px solid var(--violet)":"1.5px solid var(--line)",background:isDone?"var(--violet)":"#fff",display:"grid",placeItems:"center",flexShrink:0,transition:"all .3s"}}>
                 {isDone&&<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>}
               </span>
-              <span style={{flex:1,fontSize:10.5,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",textDecoration:isDone?"line-through":undefined,textDecorationColor:"rgba(122,115,255,.6)"}}>{item}</span>
+              <span style={{flex:1,fontSize:10.5,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",textDecorationLine:isDone?"line-through":"none",textDecorationColor:"rgba(122,115,255,.6)"}}>{item}</span>
               <span style={{fontSize:9,fontWeight:700,letterSpacing:".06em",textTransform:"uppercase",background:"#EDEBFF",color:"#4A40B8",padding:"2px 6px",borderRadius:4}}>{CHK_DAYS[i]}</span>
             </div>
           );
