@@ -65,7 +65,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </Link>
         </nav>
         <div className="p-4 border-t border-gray-100 flex items-center gap-3">
-          <UserButton afterSignOutUrl="/" />
+          <UserButton />
           <div className="flex flex-col">
             <span className="text-sm font-medium text-gray-900">My Account</span>
             <span className="text-xs text-gray-500">Manage profile</span>
