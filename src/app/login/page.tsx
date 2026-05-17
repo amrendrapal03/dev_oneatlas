@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LoginForm } from "@/components/auth/login-form";
+import { SignIn } from "@clerk/nextjs";
 import { Logo } from "@/components/landing/logo";
 
 export default function LoginPage() {
@@ -11,7 +11,15 @@ export default function LoginPage() {
         </Link>
       </header>
       <div className="flex-1 flex items-center justify-center px-6 pb-16">
-        <LoginForm />
+        <SignIn
+          routing="hash"
+          appearance={{
+            elements: {
+              rootBox: "mx-auto",
+              card: "shadow-[0_2px_4px_rgba(10,37,64,.04),0_8px_24px_rgba(10,37,64,.06)] border border-[#E3E8EE] rounded-2xl",
+            },
+          }}
+        />
       </div>
     </main>
   );
