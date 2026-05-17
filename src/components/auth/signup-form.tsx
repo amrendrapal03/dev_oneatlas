@@ -2,13 +2,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useSignUp } from "@clerk/nextjs";
+import { useClerk } from "@clerk/nextjs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { GoogleButton } from "./google-button";
 
 export function SignupForm() {
-  const { isLoaded, signUp, setActive } = useSignUp();
+  const { client, setActive } = useClerk();
   const [firstName, setFirstName] = useState("");
   const [emailAddress, setEmailAddress] = useState("");
   const [password, setPassword] = useState("");
@@ -16,15 +16,16 @@ export function SignupForm() {
   const [error, setError] = useState("");
   const router = useRouter();
 
-  const onSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isLoaded) return;
+  const onSubmit = async (e: React.FormEvent) =>
+    {
+      e.preventDefault();
+    if (!client) return;
 
     setLoading(true);
     setError("");
 
     try {
-      const result = await signUp.create({
+      const result = await client.signUp.create({
         firstName,
         emailAddress,
         password,
@@ -109,7 +110,7 @@ export function SignupForm() {
           <Button
             variant="gradient"
             className="w-full h-11"
-            disabled={loading || !isLoaded}
+            disabled={loading || !client}
           >
             {loading ? (
               <span className="inline-flex items-center gap-2">

@@ -2,13 +2,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useSignIn } from "@clerk/nextjs";
+import { useClerk } from "@clerk/nextjs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { GoogleButton } from "./google-button";
 
 export function LoginForm() {
-  const { isLoaded, signIn, setActive } = useSignIn();
+  const { client, setActive } = useClerk();
   const [emailAddress, setEmailAddress] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -17,13 +17,13 @@ export function LoginForm() {
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isLoaded) return;
+    if (!client) return;
 
     setLoading(true);
     setError("");
 
     try {
-      const result = await signIn.create({
+      const result = await client.signIn.create({
         identifier: emailAddress,
         password,
       });
@@ -103,7 +103,7 @@ export function LoginForm() {
           <Button
             variant="gradient"
             className="w-full h-11"
-            disabled={loading || !isLoaded}
+            disabled={loading || !client}
           >
             {loading ? (
               <span className="inline-flex items-center gap-2">
