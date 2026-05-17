@@ -69,12 +69,12 @@ export function LoginForm() {
             <label className="text-sm font-medium text-[#0A2540] mb-1.5 block">
               Email
             </label>
-            <Input 
-              type="email" 
-              placeholder="you@company.com" 
+            <Input
+              type="email"
+              placeholder="you@company.com"
               value={emailAddress}
               onChange={(e) => setEmailAddress(e.target.value)}
-              required 
+              required
             />
           </div>
           <div>
@@ -89,12 +89,12 @@ export function LoginForm() {
                 Forgot password?
               </Link>
             </div>
-            <Input 
-              type="password" 
-              placeholder="••••••••" 
+            <Input
+              type="password"
+              placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              required 
+              required
             />
           </div>
 

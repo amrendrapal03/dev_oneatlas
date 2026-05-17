@@ -71,36 +71,36 @@ export function SignupForm() {
             <label className="text-sm font-medium text-[#0A2540] mb-1.5 block">
               First name
             </label>
-            <Input 
-              type="text" 
-              placeholder="Jane" 
+            <Input
+              type="text"
+              placeholder="Jane"
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
-              required 
+              required
             />
           </div>
           <div>
             <label className="text-sm font-medium text-[#0A2540] mb-1.5 block">
               Work email
             </label>
-            <Input 
-              type="email" 
-              placeholder="you@company.com" 
+            <Input
+              type="email"
+              placeholder="you@company.com"
               value={emailAddress}
               onChange={(e) => setEmailAddress(e.target.value)}
-              required 
+              required
             />
           </div>
           <div>
             <label className="text-sm font-medium text-[#0A2540] mb-1.5 block">
               Password
             </label>
-            <Input 
-              type="password" 
-              placeholder="At least 8 characters" 
+            <Input
+              type="password"
+              placeholder="At least 8 characters"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              required 
+              required
             />
           </div>
 
