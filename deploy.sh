@@ -2,7 +2,12 @@
 
 ###############################################################################
 # OneAtlas Deployment Script
-# Deploys frontend to Cloudflare Pages and backend to Cloudflare Workers
+# Deploys frontend + backend API to Cloudflare Pages
+#
+# Usage:
+#   ./deploy.sh              # deploy both
+#   ./deploy.sh frontend     # deploy frontend only
+#   ./deploy.sh backend      # deploy backend API only
 ###############################################################################
 
 set -e
@@ -15,159 +20,154 @@ BACKEND_DIR="$ROOT_DIR/OneaAtlas-Backend"
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+BLUE='\033[0;34m'
+NC='\033[0m'
 
-log_info() {
-  echo -e "${GREEN}→${NC} $1"
-}
+log_info()  { echo -e "${GREEN}→${NC} $1"; }
+log_warn()  { echo -e "${YELLOW}⚠${NC} $1"; }
+log_error() { echo -e "${RED}✗${NC} $1"; }
+log_step()  { echo -e "${BLUE}▸${NC} $1"; }
 
-log_warn() {
-  echo -e "${YELLOW}⚠${NC} $1"
-}
-
-log_error() {
-  echo -e "${RED}✗${NC} $1"
-}
+COMPONENT="${1:-all}"
 
 ###############################################################################
-# Pre-deployment checks
+# Pre-checks
 ###############################################################################
 
 log_info "Running pre-deployment checks..."
 
-# Check if Wrangler is installed
-if ! command -v wrangler &> /dev/null; then
-  log_error "Wrangler CLI not found. Install with: pnpm add -g @cloudflare/wrangler"
+if ! command -v npx &> /dev/null; then
+  log_error "npx not found. Install Node.js >= 20"
   exit 1
 fi
 
-# Check if authenticated with Cloudflare
-if ! wrangler whoami &> /dev/null; then
-  log_warn "Not authenticated with Cloudflare. Running 'wrangler login'..."
-  wrangler login
+# Ensure wrangler is available
+if ! npx wrangler --version &> /dev/null 2>&1; then
+  log_warn "Installing wrangler..."
+  npm install -g wrangler
 fi
 
-# Check environment variables
-if [ ! -f "$ROOT_DIR/.env.production.local" ]; then
-  log_error ".env.production.local not found. Create it with required variables."
-  exit 1
+# Check Cloudflare auth
+if ! npx wrangler whoami &> /dev/null 2>&1; then
+  log_warn "Not authenticated. Running 'wrangler login'..."
+  npx wrangler login
 fi
 
 log_info "Pre-deployment checks passed ✓"
 
 ###############################################################################
-# Build frontend
+# Deploy Frontend
 ###############################################################################
 
-log_info "Building frontend..."
-cd "$FRONTEND_DIR"
+deploy_frontend() {
+  log_info "═══ Deploying Frontend to Cloudflare Pages ═══"
+  cd "$FRONTEND_DIR"
 
-if [ ! -d "node_modules" ]; then
-  log_info "Installing frontend dependencies..."
+  log_step "Installing dependencies..."
+  npm install
+
+  log_step "Building with @cloudflare/next-on-pages..."
+  npx @cloudflare/next-on-pages
+
+  if [ ! -d ".vercel/output/static" ]; then
+    log_error "Build failed — .vercel/output/static not found"
+    exit 1
+  fi
+
+  log_step "Deploying to Cloudflare Pages (oneatlas-frontend)..."
+  npx wrangler pages deploy .vercel/output/static --project-name=oneatlas-frontend
+
+  log_info "Frontend deployment complete ✓"
+}
+
+###############################################################################
+# Deploy Backend API
+###############################################################################
+
+deploy_backend() {
+  log_info "═══ Deploying Backend API to Cloudflare Pages ═══"
+  cd "$BACKEND_DIR"
+
+  log_step "Installing dependencies..."
   pnpm install
-fi
 
-pnpm run build
+  log_step "Generating Prisma client..."
+  pnpm run db:generate
 
-if [ ! -d ".next/public" ]; then
-  log_error "Frontend build failed - .next/public not found"
-  exit 1
-fi
+  log_step "Building backend (turbo)..."
+  pnpm run build
 
-log_info "Frontend build complete ✓"
+  cd "$BACKEND_DIR/apps/api"
 
-###############################################################################
-# Build backend
-###############################################################################
+  log_step "Building with @cloudflare/next-on-pages..."
+  npx @cloudflare/next-on-pages
 
-log_info "Building backend..."
-cd "$BACKEND_DIR"
+  if [ ! -d ".vercel/output/static" ]; then
+    log_error "Build failed — .vercel/output/static not found"
+    exit 1
+  fi
 
-if [ ! -d "node_modules" ]; then
-  log_info "Installing backend dependencies..."
-  pnpm install
-fi
+  log_step "Deploying to Cloudflare Pages (oneatlas-api)..."
+  npx wrangler pages deploy .vercel/output/static --project-name=oneatlas-api
 
-pnpm run build
-
-log_info "Backend build complete ✓"
-
-###############################################################################
-# Deploy backend to Workers
-###############################################################################
-
-log_info "Deploying backend to Cloudflare Workers..."
-cd "$BACKEND_DIR"
-
-# Load environment variables
-set -a
-source "$ROOT_DIR/.env.production.local"
-set +a
-
-# Deploy to production
-pnpm wrangler deploy --env production
-
-if [ $? -ne 0 ]; then
-  log_error "Backend deployment failed"
-  exit 1
-fi
-
-log_info "Backend deployment complete ✓"
-
-###############################################################################
-# Deploy frontend to Pages
-###############################################################################
-
-log_info "Deploying frontend to Cloudflare Pages..."
-cd "$FRONTEND_DIR"
-
-# Deploy to Pages
-pnpm wrangler pages deploy .next/public
-
-if [ $? -ne 0 ]; then
-  log_error "Frontend deployment failed"
-  exit 1
-fi
-
-log_info "Frontend deployment complete ✓"
+  log_info "Backend API deployment complete ✓"
+}
 
 ###############################################################################
 # Post-deployment verification
 ###############################################################################
 
-log_info "Verifying deployment..."
+verify_deployment() {
+  log_info "Verifying deployment..."
+  sleep 5
 
-# Check API health
-sleep 2
-API_HEALTH=$(curl -s -o /dev/null -w "%{http_code}" "https://api.oneatlas.app/health")
+  # Check frontend
+  PAGES_HEALTH=$(curl -s -o /dev/null -w "%{http_code}" "https://oneatlas-frontend.pages.dev" 2>/dev/null || echo "000")
+  if [ "$PAGES_HEALTH" = "200" ]; then
+    log_info "Frontend health check passed ✓"
+  else
+    log_warn "Frontend returned $PAGES_HEALTH (may need DNS propagation)"
+  fi
 
-if [ "$API_HEALTH" = "200" ]; then
-  log_info "API health check passed ✓"
-else
-  log_warn "API health check returned $API_HEALTH (expected 200)"
-fi
-
-# Check Pages health
-PAGES_HEALTH=$(curl -s -o /dev/null -w "%{http_code}" "https://oneatlas.app")
-
-if [ "$PAGES_HEALTH" = "200" ]; then
-  log_info "Pages health check passed ✓"
-else
-  log_warn "Pages health check returned $PAGES_HEALTH (expected 200)"
-fi
+  # Check API
+  API_HEALTH=$(curl -s -o /dev/null -w "%{http_code}" "https://oneatlas-api.pages.dev/api/v1/ai/health" 2>/dev/null || echo "000")
+  if [ "$API_HEALTH" = "200" ]; then
+    log_info "API health check passed ✓"
+  else
+    log_warn "API returned $API_HEALTH (may need DNS propagation)"
+  fi
+}
 
 ###############################################################################
-# Success
+# Execute
 ###############################################################################
 
-log_info "Deployment complete! 🚀"
+case "$COMPONENT" in
+  frontend)
+    deploy_frontend
+    ;;
+  backend)
+    deploy_backend
+    ;;
+  all)
+    deploy_frontend
+    deploy_backend
+    verify_deployment
+    ;;
+  *)
+    log_error "Unknown component: $COMPONENT"
+    echo "Usage: ./deploy.sh [frontend|backend|all]"
+    exit 1
+    ;;
+esac
+
+log_info "Done! 🚀"
 echo ""
 echo "Deployed URLs:"
+echo "  • Frontend: https://oneatlas-frontend.pages.dev"
+echo "  • API:      https://oneatlas-api.pages.dev"
+echo ""
+echo "Custom domains (after DNS setup):"
 echo "  • Frontend: https://oneatlas.app"
 echo "  • API:      https://api.oneatlas.app"
-echo "  • Admin:    https://admin.oneatlas.app"
-echo ""
-echo "Monitoring:"
-echo "  • Logs: https://dash.cloudflare.com"
-echo "  • Analytics: https://us.posthog.com"
 echo ""
