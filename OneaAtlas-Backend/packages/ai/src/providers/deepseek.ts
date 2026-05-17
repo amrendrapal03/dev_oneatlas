@@ -83,7 +83,7 @@ export class DeepSeekProvider implements AIProviderClient {
       );
     }
 
-    const data = await res.json();
+    const data = (await res.json()) as any;
     const text: string = data.choices?.[0]?.message?.content ?? "";
     const usage = data.usage ?? {};
 

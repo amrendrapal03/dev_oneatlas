@@ -85,7 +85,7 @@ export class GoogleProvider implements AIProviderClient {
       );
     }
 
-    const data = await res.json();
+    const data = (await res.json()) as any;
 
     const text: string =
       data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";

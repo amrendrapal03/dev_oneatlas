@@ -81,7 +81,7 @@ export class AnthropicProvider implements AIProviderClient {
       );
     }
 
-    const data = await res.json();
+    const data = (await res.json()) as any;
 
     const text: string = data.content?.[0]?.text ?? "";
     const usage = data.usage ?? {};
