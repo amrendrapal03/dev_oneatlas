@@ -1,0 +1,9 @@
+name = "oneatlas-api"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Pages project — build handled by Pages build command
+# No [build] section needed
+
+[vars]
+ENVIRONMENT = "production"
