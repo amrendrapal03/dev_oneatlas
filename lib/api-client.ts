@@ -25,7 +25,7 @@ export class APIClient {
     return `${this.baseURL}${path}`;
   }
 
-  async request<T>(
+    async request<T>(
     method: string,
     path: string,
     data?: unknown,
@@ -35,10 +35,21 @@ export class APIClient {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), this.timeout);
 
+      let authHeader: Record<string, string> = {};
+      if (typeof window !== "undefined" && (window as any).Clerk?.session) {
+        try {
+          const token = await (window as any).Clerk.session.getToken();
+          if (token) authHeader["Authorization"] = `Bearer ${token}`;
+        } catch (e) {
+          console.warn("Failed to retrieve Clerk token for API request");
+        }
+      }
+
       const response = await fetch(this.buildURL(path), {
         method,
         headers: {
           "Content-Type": "application/json",
+          ...authHeader,
           ...headers,
         },
         body: data ? JSON.stringify(data) : undefined,
