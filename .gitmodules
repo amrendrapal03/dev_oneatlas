@@ -1,6 +1,0 @@
-[submodule "oneatlas-frontend"]
-	path = oneatlas-frontend
-	url = https://github.com/jatin-tyagii/oneatlas
-[submodule "OneaAtlas-Backend"]
-	path = OneaAtlas-Backend
-	url = https://github.com/TheAiSignal/dev_oneatlas.git
