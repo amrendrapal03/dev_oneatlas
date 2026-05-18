@@ -48,11 +48,31 @@ function sseHeaders() {
     "Cache-Control": "no-cache, no-transform",
     Connection: "keep-alive",
     "X-Accel-Buffering": "no",
+    "Access-Control-Allow-Origin": "https://oneatlas.dev",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    Vary: "Origin",
+  };
+}
+
+function jsonCorsHeaders() {
+  return {
+    "Access-Control-Allow-Origin": "https://oneatlas.dev",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    Vary: "Origin",
   };
 }
 
 function encodeEvent(encoder: TextEncoder, event: string, data: unknown) {
   return encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
+export async function OPTIONS() {
+  return new Response(null, {
+    status: 204,
+    headers: jsonCorsHeaders(),
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -124,7 +144,10 @@ export async function POST(request: NextRequest) {
           error: "Validation error",
           details: error.errors,
         },
-        { status: 400 }
+        {
+          status: 400,
+          headers: jsonCorsHeaders(),
+        }
       );
     }
 
@@ -133,7 +156,10 @@ export async function POST(request: NextRequest) {
         success: false,
         error: error instanceof Error ? error.message : "Unknown error",
       },
-      { status: 500 }
+      {
+        status: 500,
+        headers: jsonCorsHeaders(),
+      }
     );
   }
 }
