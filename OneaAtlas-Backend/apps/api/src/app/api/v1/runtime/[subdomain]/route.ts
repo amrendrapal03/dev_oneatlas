@@ -26,7 +26,7 @@ import { ok, errorResponse } from "../../../../../lib/response";
 import { NotFoundError } from "@oneatlas/shared";
 
 interface RouteContext {
-  params: { subdomain: string };
+  params: Promise<{ subdomain: string }>;
 }
 
 // ── GET /api/v1/runtime/:subdomain ────────────────────────────────────────────
@@ -36,7 +36,8 @@ interface RouteContext {
 // -----------------------------------------------------------------------------
 export async function GET(req: NextRequest, { params }: RouteContext) {
   try {
-    const slug = extractSubdomain(params.subdomain);
+    const { subdomain } = await params;
+    const slug = extractSubdomain(subdomain);
     if (!slug) throw new NotFoundError("Subdomain");
 
     // Check if caller just wants the readiness probe

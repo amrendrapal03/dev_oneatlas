@@ -18,7 +18,7 @@ import { ok, created, noContent, errorResponse } from "../../../../../../../../.
 import { createAuditLog } from "@oneatlas/db";
 
 interface RouteContext {
-  params: { orgId: string; projectId: string; workflowId: string };
+  params: Promise<{ orgId: string; projectId: string; workflowId: string }>;
 }
 
 const updateWorkflowSchema = z.object({
@@ -41,8 +41,9 @@ const runWorkflowSchema = z.object({
 
 // Helper — verify workflow belongs to this org+project
 async function getWorkflow(params: RouteContext["params"]) {
+  const { orgId, projectId, workflowId } = await params;
   const wf = await prisma.workflow.findUnique({
-    where: { id: params.workflowId },
+    where: { id: workflowId },
     include: {
       project: { select: { orgId: true } },
     },
@@ -50,8 +51,8 @@ async function getWorkflow(params: RouteContext["params"]) {
 
   if (
     !wf ||
-    wf.projectId !== params.projectId ||
-    wf.project.orgId !== params.orgId
+    wf.projectId !== projectId ||
+    wf.project.orgId !== orgId
   ) {
     throw new NotFoundError("Workflow");
   }
@@ -61,7 +62,8 @@ async function getWorkflow(params: RouteContext["params"]) {
 // ── GET ───────────────────────────────────────────────────────────────────────
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
-    await requireOrgMember(params.orgId);
+    const { orgId } = await params;
+    await requireOrgMember(orgId);
     const wf = await getWorkflow(params);
 
     const runs = await prisma.workflowRun.findMany({
@@ -89,7 +91,8 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
 // ── PATCH — update / activate / pause ────────────────────────────────────────
 export async function PATCH(req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgMember(params.orgId, "MEMBER");
+    const { orgId, projectId } = await params;
+    const auth = await requireOrgMember(orgId, "MEMBER");
     const wf = await getWorkflow(params);
 
     if (wf.status === "ARCHIVED") {
@@ -113,9 +116,9 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
-      projectId: params.projectId,
+      projectId,
       action: "workflow.updated",
       metadata: {
         workflowId: wf.id,
@@ -133,7 +136,8 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
 // ── DELETE — soft archive ─────────────────────────────────────────────────────
 export async function DELETE(_req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgMember(params.orgId, "ADMIN");
+    const { orgId, projectId } = await params;
+    const auth = await requireOrgMember(orgId, "ADMIN");
     const wf = await getWorkflow(params);
 
     await prisma.workflow.update({
@@ -142,9 +146,9 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
-      projectId: params.projectId,
+      projectId,
       action: "workflow.archived",
       metadata: { workflowId: wf.id, name: wf.name },
     });

@@ -4,7 +4,7 @@
 // POST /api/v1/orgs  — create a new organisation
 // =============================================================================
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 
 import { NextRequest } from "next/server";
 import { prisma } from "@oneatlas/db";
@@ -50,7 +50,7 @@ export async function GET(_req: NextRequest) {
       orderBy: { createdAt: "asc" },
     });
 
-    return ok(memberships.map((m) => ({ role: m.role, ...m.org })));
+    return ok(memberships.map((m: any) => ({ role: m.role, ...m.org })));
   } catch (error) {
     return errorResponse(error);
   }
@@ -71,26 +71,22 @@ export async function POST(req: NextRequest) {
       throw new ConflictError("An organisation with that slug already exists.");
     }
 
-    const org = await prisma.$transaction(async (tx) => {
-      const newOrg = await tx.organization.create({
-        data: {
-          name: body.name,
-          slug: body.slug,
-          ownerId: user.id,
-        },
-      });
+    const org = await prisma.organization.create({
+      data: {
+        name: body.name,
+        slug: body.slug,
+        ownerId: user.id,
+      },
+    });
 
-      // Auto-add creator as OWNER
-      await tx.orgMember.create({
-        data: {
-          orgId: newOrg.id,
-          userId: user.id,
-          role: "OWNER",
-          acceptedAt: new Date(),
-        },
-      });
-
-      return newOrg;
+    // Auto-add creator as OWNER
+    await prisma.orgMember.create({
+      data: {
+        orgId: org.id,
+        userId: user.id,
+        role: "OWNER",
+        acceptedAt: new Date(),
+      },
     });
 
     await createAuditLog({

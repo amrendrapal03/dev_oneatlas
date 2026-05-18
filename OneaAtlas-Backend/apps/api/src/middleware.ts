@@ -102,6 +102,19 @@ export default clerkMiddleware(async (auth, req: NextRequest) => {
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set("x-request-id", requestId);
 
+  // ── Preflight CORS checks ──────────────────────────────────────────────────
+  if (req.method === "OPTIONS") {
+    return new NextResponse(null, {
+      status: 200,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization, x-request-id",
+        "Access-Control-Max-Age": "86400",
+      },
+    });
+  }
+
   // Public routes — log and pass through
   if (isPublicRoute(req)) {
     const res = NextResponse.next({ request: { headers: requestHeaders } });

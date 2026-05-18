@@ -27,13 +27,35 @@ export async function requireAuth() {
     throw new UnauthorizedError("No valid session found");
   }
 
-  const user = await prisma.user.findUnique({
+  let user = await prisma.user.findUnique({
     where: { clerkId: clerkUserId },
     select: { id: true, status: true, email: true },
   });
 
+  // Auto-onboarding fallback for local development & new Clerk apps
   if (!user) {
-    throw new UnauthorizedError("User not found. Please complete onboarding.");
+    try {
+      const { currentUser } = await import("@clerk/nextjs/server");
+      const clerkUser = await currentUser();
+      if (clerkUser) {
+        const email = clerkUser.emailAddresses[0]?.emailAddress ?? `${clerkUserId}@oneatlas.dev`;
+        user = await prisma.user.create({
+          data: {
+            clerkId: clerkUserId,
+            email,
+            name: `${clerkUser.firstName ?? ""} ${clerkUser.lastName ?? ""}`.trim() || "User",
+            avatarUrl: clerkUser.imageUrl,
+            status: "ACTIVE",
+          },
+          select: { id: true, status: true, email: true },
+        });
+      } else {
+        throw new UnauthorizedError("Clerk user details not found");
+      }
+    } catch (err) {
+      console.error("[Auto-Onboarding] Failed to auto-create user:", err);
+      throw new UnauthorizedError("User not found. Please complete onboarding.");
+    }
   }
 
   if (user.status === "SUSPENDED") {
@@ -53,17 +75,91 @@ export async function requireOrgMember(
   minimumRole?: UserRole
 ) {
   const { user, clerkUserId } = await requireAuth();
+  const session = await auth();
 
-  const membership = await prisma.orgMember.findUnique({
-    where: { orgId_userId: { orgId, userId: user.id } },
-    select: { role: true },
+  // Try to find organization first by ID or Clerk ID
+  const organization = await prisma.organization.findFirst({
+    where: { OR: [{ id: orgId }, { clerkOrgId: orgId }] },
+    select: { id: true },
   });
+
+  let membership = null;
+  let resolvedOrgId = orgId;
+
+  if (organization) {
+    resolvedOrgId = organization.id;
+    membership = await prisma.orgMember.findUnique({
+      where: { orgId_userId: { orgId: organization.id, userId: user.id } },
+      select: { role: true },
+    });
+  }
+
+  // Auto-create Organization and OrgMember if Clerk session matches
+  if (!membership && session.orgId === orgId) {
+    try {
+      let dbOrg = organization;
+      if (!dbOrg) {
+        const orgName = session.orgSlug ? session.orgSlug.toUpperCase() : "My Organization";
+        const slug = session.orgSlug ?? `org-${Date.now()}`;
+        dbOrg = await prisma.organization.create({
+          data: {
+            clerkOrgId: orgId,
+            name: orgName,
+            slug,
+            ownerId: user.id,
+            plan: "FREE",
+            status: "ACTIVE",
+          },
+          select: { id: true },
+        });
+      }
+
+      resolvedOrgId = dbOrg.id;
+
+      const roleMap: Record<string, UserRole> = {
+        "org:admin": "ADMIN",
+        "org:owner": "OWNER",
+        "org:member": "MEMBER",
+      };
+      const assignedRole: UserRole = roleMap[session.orgRole ?? ""] ?? "MEMBER";
+
+      await prisma.orgMember.upsert({
+        where: { orgId_userId: { orgId: dbOrg.id, userId: user.id } },
+        create: {
+          orgId: dbOrg.id,
+          userId: user.id,
+          role: assignedRole,
+        },
+        update: {
+          role: assignedRole,
+        },
+      });
+
+      membership = { role: assignedRole };
+    } catch (err) {
+      console.error("[Auto-Onboarding] Failed to create org/member:", err);
+    }
+  }
+
+  // Direct DB organization lookup fallback
+  if (!membership && organization) {
+    const directMembership = await prisma.orgMember.findFirst({
+      where: {
+        orgId: organization.id,
+        userId: user.id,
+      },
+      select: { role: true },
+    });
+    if (directMembership) {
+      membership = { role: directMembership.role };
+    }
+  }
 
   if (!membership) {
     throw new ForbiddenError("You are not a member of this organization");
   }
 
-  if (minimumRole && !hasMinimumRole(membership.role, minimumRole)) {
+  if (minimumRole && !hasMinimumRole(membership.role as UserRole, minimumRole)) {
     throw new ForbiddenError(
       `This action requires ${minimumRole} role or higher`
     );
@@ -71,8 +167,8 @@ export async function requireOrgMember(
 
   return {
     userId: user.id,
-    orgId,
-    role: membership.role,
+    orgId: resolvedOrgId,
+    role: membership.role as UserRole,
     clerkUserId,
   } satisfies AuthContext;
 }

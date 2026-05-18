@@ -19,15 +19,16 @@ import { ok, created, errorResponse } from "../../../../../../lib/response";
 import { createAuditLog } from "@oneatlas/db";
 
 interface RouteContext {
-  params: { orgId: string };
+  params: Promise<{ orgId: string }>;
 }
 
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
-    await requireOrgMember(params.orgId);
+    const { orgId } = await params;
+    await requireOrgMember(orgId);
 
     const members = await prisma.orgMember.findMany({
-      where: { orgId: params.orgId },
+      where: { orgId },
       include: {
         user: {
           select: { id: true, name: true, email: true, avatarUrl: true, lastActiveAt: true },
@@ -44,16 +45,17 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
 
 export async function POST(req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgAdmin(params.orgId);
+    const { orgId } = await params;
+    const auth = await requireOrgAdmin(orgId);
     const body = inviteMemberSchema.parse(await req.json());
 
     // Check member limit
     const [org, memberCount] = await Promise.all([
       prisma.organization.findUniqueOrThrow({
-        where: { id: params.orgId },
+        where: { id: orgId },
         select: { maxMembers: true, name: true },
       }),
-      prisma.orgMember.count({ where: { orgId: params.orgId } }),
+      prisma.orgMember.count({ where: { orgId } }),
     ]);
 
     if (org.maxMembers !== -1 && memberCount >= org.maxMembers) {
@@ -76,7 +78,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     // Check not already a member
     const existing = await prisma.orgMember.findUnique({
-      where: { orgId_userId: { orgId: params.orgId, userId: invitee.id } },
+      where: { orgId_userId: { orgId, userId: invitee.id } },
     });
 
     if (existing) {
@@ -87,7 +89,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     const member = await prisma.orgMember.create({
       data: {
-        orgId: params.orgId,
+        orgId,
         userId: invitee.id,
         role: body.role,
         acceptedAt: new Date(), // Auto-accept for now; add email invite flow later
@@ -98,7 +100,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
       action: "org.member_invited",
       metadata: { inviteeEmail: body.email, role: body.role },

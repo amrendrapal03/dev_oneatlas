@@ -14,20 +14,21 @@ import { ok, noContent, errorResponse } from "../../../../../../../lib/response"
 import { createAuditLog } from "@oneatlas/db";
 
 interface RouteContext {
-  params: { orgId: string; memberId: string };
+  params: Promise<{ orgId: string; memberId: string }>;
 }
 
 export async function PATCH(req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgAdmin(params.orgId);
+    const { orgId, memberId } = await params;
+    const auth = await requireOrgAdmin(orgId);
     const body = updateMemberRoleSchema.parse(await req.json());
 
     const member = await prisma.orgMember.findUnique({
-      where: { id: params.memberId },
+      where: { id: memberId },
       include: { user: { select: { email: true } } },
     });
 
-    if (!member || member.orgId !== params.orgId) {
+    if (!member || member.orgId !== orgId) {
       throw new NotFoundError("Member");
     }
 
@@ -42,7 +43,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     }
 
     const updated = await prisma.orgMember.update({
-      where: { id: params.memberId },
+      where: { id: memberId },
       data: { role: body.role },
       include: {
         user: { select: { id: true, name: true, email: true } },
@@ -50,7 +51,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
       action: "org.member_role_changed",
       metadata: {
@@ -69,14 +70,15 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
 
 export async function DELETE(_req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgAdmin(params.orgId);
+    const { orgId, memberId } = await params;
+    const auth = await requireOrgAdmin(orgId);
 
     const member = await prisma.orgMember.findUnique({
-      where: { id: params.memberId },
+      where: { id: memberId },
       include: { user: { select: { email: true } } },
     });
 
-    if (!member || member.orgId !== params.orgId) {
+    if (!member || member.orgId !== orgId) {
       throw new NotFoundError("Member");
     }
 
@@ -89,10 +91,10 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
       throw new ForbiddenError("You do not have permission to remove this member.");
     }
 
-    await prisma.orgMember.delete({ where: { id: params.memberId } });
+    await prisma.orgMember.delete({ where: { id: memberId } });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
       action: "org.member_removed",
       metadata: { removedUserId: member.userId, email: member.user.email },

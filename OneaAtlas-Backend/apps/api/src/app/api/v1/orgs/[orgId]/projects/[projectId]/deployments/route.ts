@@ -21,13 +21,14 @@ import { ok, created, errorResponse } from "../../../../../../../../lib/response
 import { createAuditLog } from "@oneatlas/db";
 
 interface RouteContext {
-  params: { orgId: string; projectId: string };
+  params: Promise<{ orgId: string; projectId: string }>;
 }
 
 // ── GET ───────────────────────────────────────────────────────────────────────
 export async function GET(req: NextRequest, { params }: RouteContext) {
   try {
-    await requireOrgMember(params.orgId);
+    const { orgId, projectId } = await params;
+    await requireOrgMember(orgId);
 
     const { page, limit } = paginationSchema.parse(
       Object.fromEntries(req.nextUrl.searchParams)
@@ -36,12 +37,12 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
 
     const [deployments, total] = await Promise.all([
       prisma.deployment.findMany({
-        where: { projectId: params.projectId },
+        where: { projectId },
         orderBy: { version: "desc" },
         skip,
         take,
       }),
-      prisma.deployment.count({ where: { projectId: params.projectId } }),
+      prisma.deployment.count({ where: { projectId } }),
     ]);
 
     return ok(paginateResult(deployments, total, page, limit));
@@ -53,16 +54,17 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
 // ── POST — trigger deploy ─────────────────────────────────────────────────────
 export async function POST(req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgMember(params.orgId, "MEMBER");
+    const { orgId, projectId } = await params;
+    const auth = await requireOrgMember(orgId, "MEMBER");
     const body = createDeploymentSchema.parse(await req.json());
 
     // Verify project exists and belongs to org
     const project = await prisma.project.findUnique({
-      where: { id: params.projectId },
+      where: { id: projectId },
       select: { id: true, orgId: true, status: true, generatedCode: true },
     });
 
-    if (!project || project.orgId !== params.orgId || project.status === "DELETED") {
+    if (!project || project.orgId !== orgId || project.status === "DELETED") {
       throw new NotFoundError("Project");
     }
 
@@ -75,7 +77,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     // Block concurrent deploys
     const inProgress = await prisma.deployment.findFirst({
       where: {
-        projectId: params.projectId,
+        projectId,
         status: { in: ["QUEUED", "BUILDING", "DEPLOYING"] },
       },
     });
@@ -88,7 +90,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     // Get next version number
     const lastDeployment = await prisma.deployment.findFirst({
-      where: { projectId: params.projectId },
+      where: { projectId },
       orderBy: { version: "desc" },
       select: { version: true },
     });
@@ -97,7 +99,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     const deployment = await prisma.deployment.create({
       data: {
-        projectId: params.projectId,
+        projectId,
         version,
         status: "QUEUED",
         env: body.env,
@@ -110,9 +112,9 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     // await deploymentQueue.add("deploy", { deploymentId: deployment.id });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
-      projectId: params.projectId,
+      projectId,
       action: "deployment.triggered",
       metadata: { deploymentId: deployment.id, version, env: body.env },
     });

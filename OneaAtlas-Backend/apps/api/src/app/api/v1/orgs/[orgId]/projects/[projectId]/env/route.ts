@@ -18,16 +18,17 @@ import { encryptEnvValue, decryptEnvValue } from "../../../../../../../../lib/se
 import { sanitizeString } from "../../../../../../../../lib/sanitize";
 
 interface RouteContext {
-  params: { orgId: string; projectId: string };
+  params: Promise<{ orgId: string; projectId: string }>;
 }
 
 // ── GET — list env vars ───────────────────────────────────────────────────────
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
-    await requireOrgMember(params.orgId);
+    const { orgId, projectId } = await params;
+    await requireOrgMember(orgId);
 
     const vars = await prisma.projectEnvVar.findMany({
-      where: { projectId: params.projectId },
+      where: { projectId },
       select: {
         id: true,
         key: true,
@@ -48,7 +49,8 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
 // ── POST — upsert env var (encrypted) ────────────────────────────────────────
 export async function POST(req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgMember(params.orgId, "MEMBER");
+    const { orgId, projectId } = await params;
+    const auth = await requireOrgMember(orgId, "MEMBER");
     const body = projectEnvVarSchema.parse(await req.json());
 
     // Sanitize key (though the Zod schema already restricts to [A-Z0-9_])
@@ -56,9 +58,9 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     const encryptedValue = await encryptEnvValue(body.value);
 
     const envVar = await prisma.projectEnvVar.upsert({
-      where: { projectId_key: { projectId: params.projectId, key } },
+      where: { projectId_key: { projectId, key } },
       create: {
-        projectId: params.projectId,
+        projectId,
         key,
         value: encryptedValue,
         isSecret: body.isSecret,
@@ -77,9 +79,9 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
-      projectId: params.projectId,
+      projectId,
       action: "env_var.upserted",
       metadata: { key, isSecret: body.isSecret },
     });
@@ -93,7 +95,8 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 // ── DELETE — remove env var ───────────────────────────────────────────────────
 export async function DELETE(req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgMember(params.orgId, "MEMBER");
+    const { orgId, projectId } = await params;
+    const auth = await requireOrgMember(orgId, "MEMBER");
     const key = req.nextUrl.searchParams.get("key")?.toUpperCase();
 
     if (!key) {
@@ -101,19 +104,19 @@ export async function DELETE(req: NextRequest, { params }: RouteContext) {
     }
 
     const existing = await prisma.projectEnvVar.findUnique({
-      where: { projectId_key: { projectId: params.projectId, key } },
+      where: { projectId_key: { projectId, key } },
     });
 
     if (!existing) throw new NotFoundError("Env var");
 
     await prisma.projectEnvVar.delete({
-      where: { projectId_key: { projectId: params.projectId, key } },
+      where: { projectId_key: { projectId, key } },
     });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
-      projectId: params.projectId,
+      projectId,
       action: "env_var.deleted",
       metadata: { key },
     });

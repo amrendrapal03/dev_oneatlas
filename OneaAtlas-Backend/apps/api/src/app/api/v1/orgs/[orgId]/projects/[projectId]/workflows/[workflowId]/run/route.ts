@@ -5,7 +5,7 @@
 // GET  /workflows/:id/run — list runs for a workflow (paginated)
 // =============================================================================
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 
 import { NextRequest } from "next/server";
 import { prisma } from "@oneatlas/db";
@@ -22,7 +22,7 @@ import { ok, created, errorResponse } from "../../../../../../../../../../lib/re
 import { createAuditLog } from "@oneatlas/db";
 
 interface RouteContext {
-  params: { orgId: string; projectId: string; workflowId: string };
+  params: Promise<{ orgId: string; projectId: string; workflowId: string }>;
 }
 
 const triggerSchema = z.object({
@@ -32,7 +32,8 @@ const triggerSchema = z.object({
 // ── GET — list runs ───────────────────────────────────────────────────────────
 export async function GET(req: NextRequest, { params }: RouteContext) {
   try {
-    await requireOrgMember(params.orgId);
+    const { orgId, projectId, workflowId } = await params;
+    await requireOrgMember(orgId);
 
     const { page, limit } = paginationSchema.parse(
       Object.fromEntries(req.nextUrl.searchParams)
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
 
     const [runs, total] = await Promise.all([
       prisma.workflowRun.findMany({
-        where: { workflowId: params.workflowId },
+        where: { workflowId },
         orderBy: { createdAt: "desc" },
         skip,
         take,
@@ -57,7 +58,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
           createdAt: true,
         },
       }),
-      prisma.workflowRun.count({ where: { workflowId: params.workflowId } }),
+      prisma.workflowRun.count({ where: { workflowId } }),
     ]);
 
     return ok(paginateResult(runs, total, page, limit));
@@ -69,11 +70,12 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
 // ── POST — trigger run ────────────────────────────────────────────────────────
 export async function POST(req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgMember(params.orgId, "MEMBER");
+    const { orgId, projectId, workflowId } = await params;
+    const auth = await requireOrgMember(orgId, "MEMBER");
     const body = triggerSchema.parse(await req.json());
 
     const workflow = await prisma.workflow.findUnique({
-      where: { id: params.workflowId },
+      where: { id: workflowId },
       select: {
         id: true,
         status: true,
@@ -85,8 +87,8 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     if (
       !workflow ||
-      workflow.projectId !== params.projectId ||
-      workflow.project.orgId !== params.orgId
+      workflow.projectId !== projectId ||
+      workflow.project.orgId !== orgId
     ) {
       throw new NotFoundError("Workflow");
     }
@@ -105,7 +107,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       data: {
         workflowId: workflow.id,
         // orgId is the denormalized column added by the schema fix
-        orgId: params.orgId,
+        orgId,
         status: "PENDING",
         inputData: (body.inputData ?? {}) as any,
         startedAt: new Date(),
@@ -122,9 +124,9 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
-      projectId: params.projectId,
+      projectId,
       action: "workflow.run.triggered",
       metadata: { workflowId: workflow.id, runId: run.id },
     });

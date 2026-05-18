@@ -5,7 +5,7 @@
 // DELETE /api/v1/orgs/:orgId/projects/:projectId
 // =============================================================================
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 
 import { NextRequest } from "next/server";
 import { prisma } from "@oneatlas/db";
@@ -19,7 +19,7 @@ import { ok, noContent, errorResponse } from "../../../../../../../lib/response"
 import { createAuditLog } from "@oneatlas/db";
 
 interface RouteContext {
-  params: { orgId: string; projectId: string };
+  params: Promise<{ orgId: string; projectId: string }>;
 }
 
 async function getProjectOrThrow(projectId: string, orgId: string) {
@@ -37,10 +37,11 @@ async function getProjectOrThrow(projectId: string, orgId: string) {
 // ── GET ───────────────────────────────────────────────────────────────────────
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
-    await requireOrgMember(params.orgId);
+    const { orgId, projectId } = await params;
+    await requireOrgMember(orgId);
 
     const project = await prisma.project.findUnique({
-      where: { id: params.projectId },
+      where: { id: projectId },
       include: {
         deployments: {
           orderBy: { version: "desc" },
@@ -66,7 +67,7 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
       },
     });
 
-    if (!project || project.orgId !== params.orgId || project.status === "DELETED") {
+    if (!project || project.orgId !== orgId || project.status === "DELETED") {
       throw new NotFoundError("Project");
     }
 
@@ -79,8 +80,9 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
 // ── PATCH ─────────────────────────────────────────────────────────────────────
 export async function PATCH(req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgMember(params.orgId, "MEMBER");
-    const project = await getProjectOrThrow(params.projectId, params.orgId);
+    const { orgId, projectId } = await params;
+    const auth = await requireOrgMember(orgId, "MEMBER");
+    const project = await getProjectOrThrow(projectId, orgId);
     const body = updateProjectSchema.parse(await req.json());
 
     const updated = await prisma.project.update({
@@ -93,7 +95,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
       projectId: project.id,
       action: "project.updated",
@@ -109,8 +111,9 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
 // ── DELETE ────────────────────────────────────────────────────────────────────
 export async function DELETE(_req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgMember(params.orgId, "ADMIN");
-    const project = await getProjectOrThrow(params.projectId, params.orgId);
+    const { orgId, projectId } = await params;
+    const auth = await requireOrgMember(orgId, "ADMIN");
+    const project = await getProjectOrThrow(projectId, orgId);
 
     // Soft delete
     await prisma.project.update({
@@ -119,7 +122,7 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
       projectId: project.id,
       action: "project.deleted",

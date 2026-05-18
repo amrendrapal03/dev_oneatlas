@@ -14,15 +14,16 @@ import { ok, errorResponse } from "../../../../../lib/response";
 import { createAuditLog } from "@oneatlas/db";
 
 interface RouteContext {
-  params: { orgId: string };
+  params: Promise<{ orgId: string }>;
 }
 
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
-    await requireOrgMember(params.orgId);
+    const { orgId } = await params;
+    await requireOrgMember(orgId);
 
     const org = await prisma.organization.findUnique({
-      where: { id: params.orgId },
+      where: { id: orgId },
       include: {
         members: {
           include: { user: { select: { id: true, name: true, email: true, avatarUrl: true } } },
@@ -44,11 +45,12 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
 
 export async function PATCH(req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgAdmin(params.orgId);
+    const { orgId } = await params;
+    const auth = await requireOrgAdmin(orgId);
     const body = updateOrgSchema.parse(await req.json());
 
     const updated = await prisma.organization.update({
-      where: { id: params.orgId },
+      where: { id: orgId },
       data: {
         ...(body.name && { name: body.name }),
         ...(body.logoUrl !== undefined && { logoUrl: body.logoUrl }),
@@ -56,7 +58,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
       action: "org.updated",
       metadata: body,

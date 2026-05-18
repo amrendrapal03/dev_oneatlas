@@ -159,8 +159,8 @@ export async function loadRuntimeConfig(
 
   // Only expose non-secret env var keys (never values)
   const publicEnvKeys = project.envVars
-    .filter((e) => !e.isSecret)
-    .map((e) => e.key);
+    .filter((e: { key: string; isSecret: boolean }) => !e.isSecret)
+    .map((e: { key: string }) => e.key);
 
   return {
     projectId: project.id,
