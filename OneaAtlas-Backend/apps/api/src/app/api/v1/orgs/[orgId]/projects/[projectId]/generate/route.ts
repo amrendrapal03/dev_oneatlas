@@ -9,7 +9,7 @@
 //   Returns the current generation status (for polling fallback).
 // =============================================================================
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 
 import { NextRequest } from "next/server";
 import { prisma } from "@oneatlas/db";
@@ -42,7 +42,7 @@ const generateSchema = z.object({
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId, projectId } = await params;
-    await requireOrgMember(orgId);
+    const auth = await requireOrgMember(orgId);
 
     const project = await prisma.project.findUnique({
       where: { id: projectId },
@@ -56,7 +56,7 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
       },
     });
 
-    if (!project || project.orgId !== orgId) {
+    if (!project || project.orgId !== auth.orgId) {
       throw new NotFoundError("Project");
     }
 
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       select: { id: true, orgId: true, status: true, metadata: true },
     });
 
-    if (!project || project.orgId !== orgId) {
+    if (!project || project.orgId !== auth.orgId) {
       throw new NotFoundError("Project");
     }
 
@@ -119,7 +119,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       projectId,
       action: "project.generation.started",
@@ -190,7 +190,7 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
           });
 
           await createAuditLog({
-            orgId,
+            orgId: auth.orgId,
             userId: auth.userId,
             projectId,
             action: "project.generation.completed",
@@ -203,7 +203,7 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
 
           captureGenerationCompleted({
             distinctId: auth.userId,
-            orgId,
+            orgId: auth.orgId,
             projectId,
             model: aiResult.model,
             provider: aiResult.provider,

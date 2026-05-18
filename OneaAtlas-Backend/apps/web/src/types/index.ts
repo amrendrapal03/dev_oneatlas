@@ -12,12 +12,14 @@ export interface Project {
   id: string;
   name: string;
   description: string;
-  status: "draft" | "building" | "live" | "error";
+  type: string;
+  status: "DRAFT" | "ACTIVE" | "ARCHIVED" | "DELETED" | string;
   createdAt: string;
   updatedAt: string;
   userId: string;
   previewUrl?: string;
   prompt?: string;
+  generatedCode?: any;
 }
 
 // ===== GENERATION =====

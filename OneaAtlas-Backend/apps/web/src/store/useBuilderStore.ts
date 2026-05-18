@@ -1,42 +1,79 @@
 import { create } from "zustand";
-import { GenerationStatus, AIModel } from "@/types";
+
+export interface LogEntry {
+  step: string;
+  message: string;
+  timestamp: string;
+}
 
 interface BuilderState {
   prompt: string;
-  selectedModel: AIModel;
-  generation: GenerationStatus;
+  selectedModel: "FAST" | "SMART";
+  regenerateParts: string[];
+  
+  sseState: "idle" | "connecting" | "streaming" | "completed" | "error";
+  generationPhase: string;
+  streamLogs: LogEntry[];
+  generationResult: any | null;
+  abortController: AbortController | null;
+  errorMessage: string | null;
+  
   previewDevice: "desktop" | "tablet" | "mobile";
-  previewUrl: string | null;
+  
   setPrompt: (prompt: string) => void;
-  setModel: (model: AIModel) => void;
-  setGeneration: (generation: Partial<GenerationStatus>) => void;
+  setModel: (model: "FAST" | "SMART") => void;
+  setRegenerateParts: (parts: string[]) => void;
+  
+  setSseState: (state: "idle" | "connecting" | "streaming" | "completed" | "error") => void;
+  setGenerationPhase: (phase: string) => void;
+  addLog: (step: string, message: string) => void;
+  setGenerationResult: (result: any) => void;
+  setAbortController: (controller: AbortController | null) => void;
+  setErrorMessage: (msg: string | null) => void;
+  
   setPreviewDevice: (device: "desktop" | "tablet" | "mobile") => void;
-  setPreviewUrl: (url: string | null) => void;
   resetBuilder: () => void;
 }
 
 export const useBuilderStore = create<BuilderState>((set) => ({
   prompt: "",
-  selectedModel: "gpt-4o-mini",
-  generation: {
-    status: "idle",
-    progress: 0,
-    message: "",
-  },
+  selectedModel: "SMART",
+  regenerateParts: ["all"],
+  
+  sseState: "idle",
+  generationPhase: "",
+  streamLogs: [],
+  generationResult: null,
+  abortController: null,
+  errorMessage: null,
+  
   previewDevice: "desktop",
-  previewUrl: null,
+  
   setPrompt: (prompt) => set({ prompt }),
   setModel: (selectedModel) => set({ selectedModel }),
-  setGeneration: (generation) =>
+  setRegenerateParts: (regenerateParts) => set({ regenerateParts }),
+  
+  setSseState: (sseState) => set({ sseState }),
+  setGenerationPhase: (generationPhase) => set({ generationPhase }),
+  addLog: (step, message) =>
     set((state) => ({
-      generation: { ...state.generation, ...generation },
+      streamLogs: [
+        ...state.streamLogs,
+        { step, message, timestamp: new Date().toISOString() },
+      ],
     })),
+  setGenerationResult: (generationResult) => set({ generationResult }),
+  setAbortController: (abortController) => set({ abortController }),
+  setErrorMessage: (errorMessage) => set({ errorMessage }),
+  
   setPreviewDevice: (previewDevice) => set({ previewDevice }),
-  setPreviewUrl: (previewUrl) => set({ previewUrl }),
   resetBuilder: () =>
     set({
-      prompt: "",
-      generation: { status: "idle", progress: 0, message: "" },
-      previewUrl: null,
+      sseState: "idle",
+      generationPhase: "",
+      streamLogs: [],
+      generationResult: null,
+      abortController: null,
+      errorMessage: null,
     }),
 }));

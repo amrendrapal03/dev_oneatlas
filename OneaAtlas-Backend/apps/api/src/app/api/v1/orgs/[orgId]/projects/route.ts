@@ -4,7 +4,7 @@
 // POST /api/v1/orgs/:orgId/projects  — create project (triggers AI generation)
 // =============================================================================
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 
 import { NextRequest } from "next/server";
 import { prisma } from "@oneatlas/db";
@@ -32,7 +32,7 @@ interface RouteContext {
 export async function GET(req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId } = await params;
-    await requireOrgMember(orgId);
+    const auth = await requireOrgMember(orgId);
 
     const { page, limit } = paginationSchema.parse(
       Object.fromEntries(req.nextUrl.searchParams)
@@ -42,7 +42,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
     const [projects, total] = await Promise.all([
       prisma.project.findMany({
         where: {
-          orgId,
+          orgId: auth.orgId,
           status: { not: "DELETED" },
         },
         orderBy: { updatedAt: "desc" },
@@ -59,7 +59,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
         },
       }),
       prisma.project.count({
-        where: { orgId, status: { not: "DELETED" } },
+        where: { orgId: auth.orgId, status: { not: "DELETED" } },
       }),
     ]);
 
@@ -79,11 +79,11 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     // Check plan limits
     const [org, projectCount] = await Promise.all([
       prisma.organization.findUniqueOrThrow({
-        where: { id: orgId },
+        where: { id: auth.orgId },
         select: { plan: true, maxApps: true, slug: true },
       }),
       prisma.project.count({
-        where: { orgId, status: { not: "DELETED" } },
+        where: { orgId: auth.orgId, status: { not: "DELETED" } },
       }),
     ]);
 
@@ -99,7 +99,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     // Check slug uniqueness within org
     const existing = await prisma.project.findUnique({
-      where: { orgId_slug: { orgId, slug } },
+      where: { orgId_slug: { orgId: auth.orgId, slug } },
     });
     if (existing) {
       throw new ConflictError(
@@ -109,7 +109,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     const project = await prisma.project.create({
       data: {
-        orgId,
+        orgId: auth.orgId,
         name: body.name,
         slug,
         description: body.description,
@@ -125,7 +125,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       projectId: project.id,
       action: "project.created",

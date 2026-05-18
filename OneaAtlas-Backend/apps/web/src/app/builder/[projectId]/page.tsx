@@ -1,0 +1,236 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useAuth, UserButton } from "@clerk/nextjs";
+import { Logo } from "@/components/landing/logo";
+import { Button } from "@/components/ui/button";
+import { useBuilderStore } from "@/store/useBuilderStore";
+import { useAuthStore } from "@/store/useAuthStore";
+import { generateApp } from "@/services/builder";
+import { getProjects } from "@/services/projects";
+import { Project } from "@/types";
+
+export default function BuilderPage() {
+  const params = useParams();
+  const projectId = params?.projectId as string;
+  const router = useRouter();
+  
+  const { getToken } = useAuth();
+  const { activeOrgId } = useAuthStore();
+  
+  const {
+    prompt,
+    selectedModel,
+    sseState,
+    streamLogs,
+    generationResult,
+    errorMessage,
+    setPrompt,
+    setModel,
+    setSseState,
+    addLog,
+    setGenerationResult,
+    setErrorMessage,
+    abortController,
+    setAbortController,
+    resetBuilder
+  } = useBuilderStore();
+
+  const [project, setProject] = useState<Project | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  // Load project details
+  useEffect(() => {
+    async function loadProject() {
+      if (!activeOrgId || !projectId) return;
+      try {
+        const token = await getToken();
+        if (!token) return;
+        const projects = await getProjects(activeOrgId, token);
+        const p = projects.find(p => p.id === projectId);
+        if (p) {
+          setProject(p);
+          if (p.prompt && !prompt) setPrompt(p.prompt);
+          if (p.generatedCode) {
+            setGenerationResult(p.generatedCode);
+            setSseState("completed");
+          }
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadProject();
+  }, [activeOrgId, projectId, getToken]);
+
+  const handleGenerate = async () => {
+    if (!activeOrgId || !projectId || !prompt.trim()) return;
+    const token = await getToken();
+    if (!token) return;
+
+    resetBuilder();
+    setPrompt(prompt); // restore prompt after reset
+    setSseState("connecting");
+    setErrorMessage(null);
+
+    const controller = new AbortController();
+    setAbortController(controller);
+
+    generateApp(
+      activeOrgId,
+      projectId,
+      token,
+      { prompt, model: selectedModel },
+      controller.signal,
+      (event, data) => {
+        if (event === "status") {
+          setSseState("streaming");
+          addLog(data.step, data.message);
+        } else if (event === "error") {
+          setSseState("error");
+          setErrorMessage(data.message);
+        }
+      },
+      () => {
+        setSseState("completed");
+        setAbortController(null);
+        // Refresh project to get generated code
+        setTimeout(async () => {
+           const tk = await getToken();
+           if(tk) {
+             const projs = await getProjects(activeOrgId, tk);
+             const p = projs.find(p => p.id === projectId);
+             if (p?.generatedCode) setGenerationResult(p.generatedCode);
+           }
+        }, 1000);
+      },
+      (err) => {
+        setSseState("error");
+        setErrorMessage(err);
+        setAbortController(null);
+      }
+    );
+  };
+
+  const handleCancel = () => {
+    if (abortController) {
+      abortController.abort();
+      setAbortController(null);
+      setSseState("idle");
+      addLog("cancelled", "Generation cancelled by user.");
+    }
+  };
+
+  if (!activeOrgId) {
+    return <div className="p-8">Please select an organization in the Dashboard first.</div>;
+  }
+
+  return (
+    <main className="min-h-screen bg-[#FAFBFF] flex flex-col">
+      <header className="px-8 py-5 border-b border-[#EDF1F6] bg-white flex items-center justify-between">
+        <Link href="/" className="inline-block">
+          <Logo />
+        </Link>
+        <div className="flex items-center gap-4">
+          <span className="text-sm text-gray-500 font-medium">
+            {loading ? "Loading..." : project?.name || "Unknown Project"}
+          </span>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/dashboard">Dashboard</Link>
+          </Button>
+          <UserButton />
+        </div>
+      </header>
+      
+      <div className="flex-1 flex px-6 py-8 gap-8 max-w-7xl mx-auto w-full">
+        {/* Left column: Controls */}
+        <div className="w-[400px] flex flex-col gap-6">
+          <div className="bg-white p-6 rounded-xl border border-[#EDF1F6] shadow-sm flex flex-col gap-4">
+            <h2 className="text-lg font-semibold text-[#0A2540]">Generation Prompt</h2>
+            <textarea 
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="Describe the application you want to build..."
+              className="w-full h-32 p-3 border border-gray-200 rounded-md focus:outline-none focus:ring-2 focus:ring-[#635BFF]/50 resize-none text-sm"
+              disabled={sseState === "connecting" || sseState === "streaming"}
+            />
+            
+            <div className="flex flex-col gap-2">
+              <label className="text-sm font-medium text-gray-700">Model Tier</label>
+              <select 
+                value={selectedModel}
+                onChange={(e) => setModel(e.target.value as "FAST" | "SMART")}
+                className="w-full p-2 border border-gray-200 rounded-md text-sm bg-white"
+                disabled={sseState === "connecting" || sseState === "streaming"}
+              >
+                <option value="FAST">Fast (Draft)</option>
+                <option value="SMART">Smart (Production)</option>
+              </select>
+            </div>
+
+            {sseState === "streaming" || sseState === "connecting" ? (
+              <Button variant="destructive" onClick={handleCancel} className="w-full">
+                Cancel Generation
+              </Button>
+            ) : (
+              <Button 
+                variant="default" 
+                onClick={handleGenerate} 
+                disabled={!prompt.trim()}
+                className="w-full bg-[#635BFF] hover:bg-[#635BFF]/90 text-white"
+              >
+                {sseState === "error" ? "Retry Generation" : "Generate Application"}
+              </Button>
+            )}
+          </div>
+
+          {/* Logs panel */}
+          {(streamLogs.length > 0 || errorMessage) && (
+            <div className="bg-gray-900 p-4 rounded-xl shadow-sm text-gray-300 font-mono text-xs flex flex-col gap-2 h-64 overflow-y-auto">
+              {streamLogs.map((log, i) => (
+                <div key={i} className="flex gap-2">
+                  <span className="text-gray-500">[{new Date(log.timestamp).toLocaleTimeString()}]</span>
+                  <span className="text-[#00D4B6] font-semibold">[{log.step}]</span>
+                  <span>{log.message}</span>
+                </div>
+              ))}
+              {errorMessage && (
+                <div className="text-red-400 font-semibold mt-2">
+                  Error: {errorMessage}
+                </div>
+              )}
+              {sseState === "streaming" && (
+                <div className="animate-pulse text-gray-500">_</div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Right column: Preview / Result */}
+        <div className="flex-1 bg-white rounded-xl border border-[#EDF1F6] shadow-sm flex flex-col overflow-hidden">
+          <div className="border-b border-gray-100 p-4 bg-gray-50 flex items-center justify-between">
+            <h3 className="font-semibold text-sm text-gray-700">Generated Output</h3>
+            {sseState === "completed" && (
+              <span className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded-full font-medium">Ready</span>
+            )}
+          </div>
+          <div className="flex-1 p-6 overflow-y-auto bg-gray-50">
+            {generationResult ? (
+              <pre className="text-xs bg-white p-4 rounded border border-gray-200 overflow-x-auto shadow-inner text-gray-800">
+                {JSON.stringify(generationResult, null, 2)}
+              </pre>
+            ) : (
+              <div className="h-full flex items-center justify-center text-gray-400 text-sm">
+                {sseState === "streaming" ? "Generation in progress..." : "No generated code yet. Enter a prompt and generate."}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
