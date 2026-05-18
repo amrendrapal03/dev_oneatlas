@@ -200,5 +200,7 @@ export function hasMinimumRole(
   actual: UserRole,
   required: UserRole
 ): boolean {
-  return ROLE_HIERARCHY[actual] >= ROLE_HIERARCHY[required];
+  const actualLevel = ROLE_HIERARCHY[actual] ?? 0;
+  const requiredLevel = ROLE_HIERARCHY[required] ?? 0;
+  return actualLevel >= requiredLevel;
 }
