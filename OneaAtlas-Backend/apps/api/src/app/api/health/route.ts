@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const start = Date.now();
 
-  let dbStatus: "ok" | "error" = "ok";
+  let dbStatus: "okay" | "error" = "okay";
   let dbLatencyMs: number | null = null;
 
   try {
@@ -24,7 +24,7 @@ export async function GET() {
     dbStatus = "error";
   }
 
-  const healthy = dbStatus === "ok";
+  const healthy = dbStatus === "okay";
 
   return NextResponse.json(
     {
