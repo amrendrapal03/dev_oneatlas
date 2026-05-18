@@ -16,7 +16,7 @@ import { ok, created, errorResponse } from "../../../../../../lib/response";
 import { generateApiKey } from "../../../../../../lib/apiKeys";
 
 interface RouteContext {
-  params: { orgId: string };
+  params: Promise<{ orgId: string }>;
 }
 
 const createApiKeySchema = z.object({
@@ -28,10 +28,11 @@ const createApiKeySchema = z.object({
 // ── GET — list keys ───────────────────────────────────────────────────────────
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
-    await requireOrgAdmin(params.orgId);
+    const { orgId } = await params;
+    await requireOrgAdmin(orgId);
 
     const keys = await prisma.apiKey.findMany({
-      where: { orgId: params.orgId },
+      where: { orgId },
       select: {
         id: true,
         name: true,
@@ -53,7 +54,8 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
 // ── POST — create key ─────────────────────────────────────────────────────────
 export async function POST(req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgAdmin(params.orgId);
+    const { orgId } = await params;
+    const auth = await requireOrgAdmin(orgId);
     const body = createApiKeySchema.parse(await req.json());
 
     const { key, prefix, keyHash } = generateApiKey(body.env);
@@ -64,7 +66,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     const apiKey = await prisma.apiKey.create({
       data: {
-        orgId: params.orgId,
+        orgId,
         name: body.name,
         keyHash,
         prefix,
@@ -80,7 +82,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
       action: "api_key.created",
       metadata: { keyId: apiKey.id, name: body.name, env: body.env },

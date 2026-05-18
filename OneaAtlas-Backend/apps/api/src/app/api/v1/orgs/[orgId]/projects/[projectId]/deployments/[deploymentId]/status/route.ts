@@ -21,17 +21,18 @@ import { ok, errorResponse } from "../../../../../../../../../../lib/response";
 import { syncDeployStatus } from "../../../../../../../../../../lib/deploymentService";
 
 interface RouteContext {
-  params: { orgId: string; projectId: string; deploymentId: string };
+  params: Promise<{ orgId: string; projectId: string; deploymentId: string }>;
 }
 
 const STUCK_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
 
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
-    await requireOrgMember(params.orgId);
+    const { orgId, projectId, deploymentId } = await params;
+    await requireOrgMember(orgId);
 
     const deployment = await prisma.deployment.findUnique({
-      where: { id: params.deploymentId },
+      where: { id: deploymentId },
       select: {
         id: true,
         status: true,
@@ -48,7 +49,7 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
       },
     });
 
-    if (!deployment || deployment.project.orgId !== params.orgId) {
+    if (!deployment || deployment.project.orgId !== orgId) {
       throw new NotFoundError("Deployment");
     }
 

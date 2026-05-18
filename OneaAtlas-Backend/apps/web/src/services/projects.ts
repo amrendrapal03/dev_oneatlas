@@ -3,9 +3,8 @@ import { Project, ApiResponse } from "@/types";
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 async function getAuthHeaders() {
-  const { getToken } = await import("@clerk/nextjs/server").then(
-    (m) => m.auth()
-  );
+  const clerk = await import("@clerk/nextjs/server");
+  const { getToken } = await clerk.auth();
   const token = await getToken();
   return {
     "Content-Type": "application/json",

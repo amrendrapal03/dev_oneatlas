@@ -16,22 +16,23 @@ import { ok, noContent, errorResponse } from "../../../../../../../../../lib/res
 import { createAuditLog } from "@oneatlas/db";
 
 interface RouteContext {
-  params: { orgId: string; projectId: string; deploymentId: string };
+  params: Promise<{ orgId: string; projectId: string; deploymentId: string }>;
 }
 
 // ── GET — single deployment ───────────────────────────────────────────────────
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
-    await requireOrgMember(params.orgId);
+    const { orgId, projectId, deploymentId } = await params;
+    await requireOrgMember(orgId);
 
     const deployment = await prisma.deployment.findUnique({
-      where: { id: params.deploymentId },
+      where: { id: deploymentId },
       include: {
         project: { select: { orgId: true } },
       },
     });
 
-    if (!deployment || deployment.project.orgId !== params.orgId) {
+    if (!deployment || deployment.project.orgId !== orgId) {
       throw new NotFoundError("Deployment");
     }
 
@@ -53,14 +54,15 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
   }
 
   try {
-    const auth = await requireOrgMember(params.orgId, "MEMBER");
+    const { orgId, projectId, deploymentId } = await params;
+    const auth = await requireOrgMember(orgId, "MEMBER");
 
     const target = await prisma.deployment.findUnique({
-      where: { id: params.deploymentId },
+      where: { id: deploymentId },
       include: { project: { select: { orgId: true } } },
     });
 
-    if (!target || target.project.orgId !== params.orgId) {
+    if (!target || target.project.orgId !== orgId) {
       throw new NotFoundError("Deployment");
     }
 
@@ -73,7 +75,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     // Block if another deploy is already in progress
     const inProgress = await prisma.deployment.findFirst({
       where: {
-        projectId: params.projectId,
+        projectId,
         status: { in: ["QUEUED", "BUILDING", "DEPLOYING"] },
       },
     });
@@ -84,14 +86,14 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     }
 
     const lastDeployment = await prisma.deployment.findFirst({
-      where: { projectId: params.projectId },
+      where: { projectId },
       orderBy: { version: "desc" },
       select: { version: true },
     });
 
     const rollback = await prisma.deployment.create({
       data: {
-        projectId: params.projectId,
+        projectId,
         version: (lastDeployment?.version ?? 0) + 1,
         status: "QUEUED",
         env: target.env,
@@ -103,17 +105,17 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     // Mark the original as ROLLED_BACK
     await prisma.deployment.update({
-      where: { id: params.deploymentId },
+      where: { id: deploymentId },
       data: { status: "ROLLED_BACK" },
     });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
-      projectId: params.projectId,
+      projectId,
       action: "deployment.rolled_back",
       metadata: {
-        fromDeploymentId: params.deploymentId,
+        fromDeploymentId: deploymentId,
         newDeploymentId: rollback.id,
         toVersion: target.version,
       },
@@ -128,14 +130,15 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 // ── DELETE — undeploy ─────────────────────────────────────────────────────────
 export async function DELETE(_req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgMember(params.orgId, "ADMIN");
+    const { orgId, projectId, deploymentId } = await params;
+    const auth = await requireOrgMember(orgId, "ADMIN");
 
     const deployment = await prisma.deployment.findUnique({
-      where: { id: params.deploymentId },
+      where: { id: deploymentId },
       include: { project: { select: { orgId: true } } },
     });
 
-    if (!deployment || deployment.project.orgId !== params.orgId) {
+    if (!deployment || deployment.project.orgId !== orgId) {
       throw new NotFoundError("Deployment");
     }
 
@@ -144,7 +147,7 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
     }
 
     await prisma.deployment.update({
-      where: { id: params.deploymentId },
+      where: { id: deploymentId },
       data: { status: "ROLLED_BACK", deployedAt: null, deployedUrl: null },
     });
 
@@ -152,11 +155,11 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
     // await cfClient.workers.delete(deployment.cfWorkerName);
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
-      projectId: params.projectId,
+      projectId,
       action: "deployment.undeployed",
-      metadata: { deploymentId: params.deploymentId },
+      metadata: { deploymentId },
     });
 
     return noContent();

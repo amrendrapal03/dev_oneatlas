@@ -21,12 +21,13 @@ import { ok, created, errorResponse } from "../../../../../../../../lib/response
 import { createAuditLog } from "@oneatlas/db";
 
 interface RouteContext {
-  params: { orgId: string; projectId: string };
+  params: Promise<{ orgId: string; projectId: string }>;
 }
 
 export async function GET(req: NextRequest, { params }: RouteContext) {
   try {
-    await requireOrgMember(params.orgId);
+    const { orgId, projectId } = await params;
+    await requireOrgMember(orgId);
 
     const { page, limit } = paginationSchema.parse(
       Object.fromEntries(req.nextUrl.searchParams)
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
     const [workflows, total] = await Promise.all([
       prisma.workflow.findMany({
         where: {
-          projectId: params.projectId,
+          projectId,
           status: { not: "ARCHIVED" },
         },
         orderBy: { updatedAt: "desc" },
@@ -52,7 +53,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
         },
       }),
       prisma.workflow.count({
-        where: { projectId: params.projectId, status: { not: "ARCHIVED" } },
+        where: { projectId, status: { not: "ARCHIVED" } },
       }),
     ]);
 
@@ -64,17 +65,18 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
 
 export async function POST(req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgMember(params.orgId, "MEMBER");
+    const { orgId, projectId } = await params;
+    const auth = await requireOrgMember(orgId, "MEMBER");
     const body = createWorkflowSchema.parse(await req.json());
 
     // Plan limit check
     const [org, workflowCount] = await Promise.all([
       prisma.organization.findUniqueOrThrow({
-        where: { id: params.orgId },
+        where: { id: orgId },
         select: { maxWorkflows: true },
       }),
       prisma.workflow.count({
-        where: { projectId: params.projectId, status: { not: "ARCHIVED" } },
+        where: { projectId, status: { not: "ARCHIVED" } },
       }),
     ]);
 
@@ -86,7 +88,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     const workflow = await prisma.workflow.create({
       data: {
-        projectId: params.projectId,
+        projectId,
         name: body.name,
         description: body.description,
         triggerType: body.triggerType,
@@ -98,9 +100,9 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
-      projectId: params.projectId,
+      projectId,
       action: "workflow.created",
       metadata: { workflowId: workflow.id, name: workflow.name },
     });

@@ -25,13 +25,14 @@ import { createAuditLog } from "@oneatlas/db";
 import { captureProjectCreated } from "../../../../../../lib/analytics";
 
 interface RouteContext {
-  params: { orgId: string };
+  params: Promise<{ orgId: string }>;
 }
 
 // ── GET /api/v1/orgs/:orgId/projects ─────────────────────────────────────────
 export async function GET(req: NextRequest, { params }: RouteContext) {
   try {
-    await requireOrgMember(params.orgId);
+    const { orgId } = await params;
+    await requireOrgMember(orgId);
 
     const { page, limit } = paginationSchema.parse(
       Object.fromEntries(req.nextUrl.searchParams)
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
     const [projects, total] = await Promise.all([
       prisma.project.findMany({
         where: {
-          orgId: params.orgId,
+          orgId,
           status: { not: "DELETED" },
         },
         orderBy: { updatedAt: "desc" },
@@ -58,7 +59,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
         },
       }),
       prisma.project.count({
-        where: { orgId: params.orgId, status: { not: "DELETED" } },
+        where: { orgId, status: { not: "DELETED" } },
       }),
     ]);
 
@@ -71,17 +72,18 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
 // ── POST /api/v1/orgs/:orgId/projects ────────────────────────────────────────
 export async function POST(req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgMember(params.orgId, "MEMBER");
+    const { orgId } = await params;
+    const auth = await requireOrgMember(orgId, "MEMBER");
     const body = createProjectSchema.parse(await req.json());
 
     // Check plan limits
     const [org, projectCount] = await Promise.all([
       prisma.organization.findUniqueOrThrow({
-        where: { id: params.orgId },
+        where: { id: orgId },
         select: { plan: true, maxApps: true, slug: true },
       }),
       prisma.project.count({
-        where: { orgId: params.orgId, status: { not: "DELETED" } },
+        where: { orgId, status: { not: "DELETED" } },
       }),
     ]);
 
@@ -97,7 +99,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     // Check slug uniqueness within org
     const existing = await prisma.project.findUnique({
-      where: { orgId_slug: { orgId: params.orgId, slug } },
+      where: { orgId_slug: { orgId, slug } },
     });
     if (existing) {
       throw new ConflictError(
@@ -107,7 +109,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     const project = await prisma.project.create({
       data: {
-        orgId: params.orgId,
+        orgId,
         name: body.name,
         slug,
         description: body.description,
@@ -123,7 +125,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
       projectId: project.id,
       action: "project.created",
@@ -132,7 +134,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     captureProjectCreated({
       distinctId: auth.userId,
-      orgId: params.orgId,
+      orgId,
       projectId: project.id,
       projectName: project.name,
       projectType: project.type,

@@ -26,7 +26,7 @@ import { createAuditLog } from "@oneatlas/db";
 import { captureGenerationCompleted } from "../../../../../../../../lib/analytics";
 
 interface RouteContext {
-  params: { orgId: string; projectId: string };
+  params: Promise<{ orgId: string; projectId: string }>;
 }
 
 const generateSchema = z.object({
@@ -41,10 +41,11 @@ const generateSchema = z.object({
 // ── GET — check generation status ────────────────────────────────────────────
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
-    await requireOrgMember(params.orgId);
+    const { orgId, projectId } = await params;
+    await requireOrgMember(orgId);
 
     const project = await prisma.project.findUnique({
-      where: { id: params.projectId },
+      where: { id: projectId },
       select: {
         id: true,
         orgId: true,
@@ -55,7 +56,7 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
       },
     });
 
-    if (!project || project.orgId !== params.orgId) {
+    if (!project || project.orgId !== orgId) {
       throw new NotFoundError("Project");
     }
 
@@ -77,16 +78,17 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
 // ── POST — trigger AI generation (SSE stream) ─────────────────────────────────
 export async function POST(req: NextRequest, { params }: RouteContext) {
   try {
-    const auth = await requireOrgMember(params.orgId, "MEMBER");
+    const { orgId, projectId } = await params;
+    const auth = await requireOrgMember(orgId, "MEMBER");
     const body = generateSchema.parse(await req.json());
 
     // Verify project
     const project = await prisma.project.findUnique({
-      where: { id: params.projectId },
+      where: { id: projectId },
       select: { id: true, orgId: true, status: true, metadata: true },
     });
 
-    if (!project || project.orgId !== params.orgId) {
+    if (!project || project.orgId !== orgId) {
       throw new NotFoundError("Project");
     }
 
@@ -104,7 +106,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     // Mark as running before streaming starts
     await prisma.project.update({
-      where: { id: params.projectId },
+      where: { id: projectId },
       data: {
         metadata: {
           ...(meta as object),
@@ -117,9 +119,9 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId: params.orgId,
+      orgId,
       userId: auth.userId,
-      projectId: params.projectId,
+      projectId,
       action: "project.generation.started",
       metadata: { model: body.model, parts: body.regenerateParts },
     });
@@ -169,7 +171,7 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
 
           // Persist generated code
           await prisma.project.update({
-            where: { id: params.projectId },
+            where: { id: projectId },
             data: {
               generatedCode: generatedCode as any,
               prompt: body.prompt,
@@ -188,9 +190,9 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
           });
 
           await createAuditLog({
-            orgId: params.orgId,
+            orgId,
             userId: auth.userId,
-            projectId: params.projectId,
+            projectId,
             action: "project.generation.completed",
             metadata: {
               model: aiResult.model,
@@ -201,8 +203,8 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
 
           captureGenerationCompleted({
             distinctId: auth.userId,
-            orgId: params.orgId,
-            projectId: params.projectId,
+            orgId,
+            projectId,
             model: aiResult.model,
             provider: aiResult.provider,
             cached: aiResult.cached,
@@ -213,7 +215,7 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
           });
 
           send("done", {
-            projectId: params.projectId,
+            projectId,
             generatedAt: new Date().toISOString(),
             summary: {
               pages: (generatedCode.pages as unknown[])?.length ?? 0,
@@ -223,7 +225,7 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
         } catch (err) {
           // Mark generation as failed
           await prisma.project.update({
-            where: { id: params.projectId },
+            where: { id: projectId },
             data: {
               metadata: {
                 ...(meta as object),
