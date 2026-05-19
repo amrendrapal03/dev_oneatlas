@@ -2,9 +2,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Logo } from "./logo";
+import { useAuth, UserButton } from "@clerk/nextjs";
 
 export function Nav() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const { isLoaded, isSignedIn } = useAuth();
 
   return (
     <>
@@ -29,8 +31,19 @@ export function Nav() {
 
           {/* Desktop right */}
           <div className="nav-right nav-right-desktop">
-            <Link className="signin" href="/login">Sign In</Link>
-            <Link className="cta-primary" href="/signup">Start Building Free</Link>
+            {isLoaded && isSignedIn ? (
+              <>
+                <Link className="signin" href="/dashboard">Dashboard</Link>
+                <div className="flex items-center">
+                  <UserButton />
+                </div>
+              </>
+            ) : (
+              <>
+                <Link className="signin" href="/login">Sign In</Link>
+                <Link className="cta-primary" href="/signup">Start Building Free</Link>
+              </>
+            )}
           </div>
 
           {/* Mobile hamburger */}
@@ -67,12 +80,25 @@ export function Nav() {
               <a href="#" onClick={() => setMenuOpen(false)}>Docs</a>
             </div>
             <div className="nav-mobile-ctas">
-              <Link href="/login" className="nav-mobile-signin" onClick={() => setMenuOpen(false)}>
-                Sign In
-              </Link>
-              <Link href="/signup" className="nav-mobile-cta" onClick={() => setMenuOpen(false)}>
-                Start Building Free
-              </Link>
+              {isLoaded && isSignedIn ? (
+                <>
+                  <Link href="/dashboard" className="nav-mobile-signin" onClick={() => setMenuOpen(false)}>
+                    Dashboard
+                  </Link>
+                  <div className="flex items-center justify-center p-2">
+                    <UserButton />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Link href="/login" className="nav-mobile-signin" onClick={() => setMenuOpen(false)}>
+                    Sign In
+                  </Link>
+                  <Link href="/signup" className="nav-mobile-cta" onClick={() => setMenuOpen(false)}>
+                    Start Building Free
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         )}
