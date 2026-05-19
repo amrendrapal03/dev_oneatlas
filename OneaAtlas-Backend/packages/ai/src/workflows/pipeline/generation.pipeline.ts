@@ -22,7 +22,9 @@ import {
   componentGenerator,
   routeGenerator,
   layoutGenerator,
+  validationGenerator,
 } from '../../generators/index';
+import { generatedOutputValidator } from '../../validation/compiler/generated-output.validator';
 
 export interface PipelineContext {
   runId: string;
@@ -72,6 +74,14 @@ const generateComponentFiles = (
   );
 };
 
+const generateValidationFiles = (
+  entities: EntitySchema[],
+): GeneratedFile[] => {
+  return entities.map((entity) =>
+    validationGenerator.generate(entity),
+  );
+};
+
 export const PIPELINE_STEPS: PipelineStep[] = [
   {
     stage: 'entity_schema_gen',
@@ -94,7 +104,7 @@ export const PIPELINE_STEPS: PipelineStep[] = [
     run: async (context) => {
       const prismaSchema =
         prismaBuilder.build(
-          context.entitySchemas!,
+          prismaBuilder.normalize(context.entitySchemas!),
         );
 
       return {
@@ -127,6 +137,24 @@ export const PIPELINE_STEPS: PipelineStep[] = [
     run: async (context) => {
       const files =
         generateApiFiles(
+          context.entitySchemas!,
+        );
+
+      return {
+        ...context,
+        generatedFiles: [
+          ...(context.generatedFiles ?? []),
+          ...files,
+        ],
+      };
+    },
+  },
+  {
+    stage: 'api_generation',
+    name: 'Validation Module Generation',
+    run: async (context) => {
+      const files =
+        generateValidationFiles(
           context.entitySchemas!,
         );
 
@@ -212,9 +240,22 @@ export const PIPELINE_STEPS: PipelineStep[] = [
           new Date().toISOString(),
       };
 
+      const validation =
+        generatedOutputValidator.validateAndRepair(result);
+
+      const repairedResult: GenerationResult = {
+        ...result,
+        prismaSchema: validation.prismaSchema,
+        files: validation.files,
+        validation: {
+          valid: validation.valid,
+          issues: validation.issues,
+        },
+      };
+
       return {
         ...context,
-        result,
+        result: repairedResult,
       };
     },
   },

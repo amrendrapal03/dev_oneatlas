@@ -59,7 +59,7 @@ const FIELD_RULES: FieldRule[] = [
     uiComponent: 'NumberInput',
   },
   {
-    patterns: [/count/i, /quantity/i, /age/i, /year/i],
+    patterns: [/count/i, /quantity/i, /age/i, /year/i, /reorder/i, /threshold/i, /capacity/i],
     prismaType: 'Int',
     uiComponent: 'NumberInput',
   },
@@ -79,6 +79,16 @@ const FIELD_RULES: FieldRule[] = [
     uiComponent: 'Select',
   },
 ];
+
+const BUSINESS_DEFAULT_FIELDS: Record<string, string[]> = {
+  product: ['sku', 'name', 'description', 'quantity', 'reorderPoint', 'price', 'status'],
+  inventory: ['sku', 'name', 'quantity', 'reorderPoint', 'location', 'status'],
+  warehouse: ['name', 'code', 'address', 'capacity', 'status'],
+  lead: ['name', 'email', 'company', 'stage', 'value', 'status'],
+  contact: ['name', 'email', 'phone', 'company', 'status'],
+  task: ['title', 'description', 'priority', 'status', 'dueDate'],
+  project: ['name', 'description', 'status', 'startDate', 'endDate'],
+};
 
 const DEFAULT_FIELD_CONFIG = {
   prismaType: 'String' as PrismaFieldType,
@@ -113,12 +123,32 @@ function buildFieldSchema(fieldName: string): FieldSchema {
     uiComponent: config.uiComponent,
     isRequired: true,
     isUnique: /email/i.test(fieldName),
+    minLength: config.prismaType === 'String' ? 1 : undefined,
+    maxLength: /description|notes|content|body/i.test(fieldName) ? 2000 : undefined,
+    enumValues: /status/i.test(fieldName)
+      ? ['active', 'draft', 'archived']
+      : /priority/i.test(fieldName)
+        ? ['low', 'medium', 'high']
+        : undefined,
   };
 }
 
 export function generateFields(entity: Entity): FieldSchema[] {
-  const fieldNames = entity.fields || (entity.attributes || []).map((a: any) => a.name);
-  const generatedFields = fieldNames.map(buildFieldSchema);
+  const entityKey = entity.name.toLowerCase();
+  const inferredDefaults = Object.entries(BUSINESS_DEFAULT_FIELDS)
+    .find(([pattern]) => entityKey.includes(pattern))?.[1] ?? [];
+
+  const fieldNames = [
+    ...(entity.fields || []),
+    ...((entity.attributes || []).map((a: any) => a.name)),
+    ...inferredDefaults,
+  ];
+
+  const uniqueFieldNames = Array.from(
+    new Set(fieldNames.filter(Boolean).filter((name) => !BASE_FIELDS.some((field) => field.name === name))),
+  );
+
+  const generatedFields = uniqueFieldNames.map(buildFieldSchema);
 
   return [...BASE_FIELDS, ...generatedFields];
 }

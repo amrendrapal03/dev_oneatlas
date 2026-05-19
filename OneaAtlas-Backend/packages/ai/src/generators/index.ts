@@ -43,6 +43,10 @@ import {
   layoutGenerator,
 } from './code/layout.generator';
 
+import {
+  validationGenerator,
+} from './code/validation.generator';
+
 export class GenerationEngine {
   async generate(
     understanding: AppUnderstanding,
@@ -51,7 +55,9 @@ export class GenerationEngine {
       generateEntitySchemas(understanding);
 
     const prismaSchema =
-      prismaBuilder.build(entitySchemas);
+      prismaBuilder.build(
+        prismaBuilder.normalize(entitySchemas),
+      );
 
     const routeConfig =
       routeGenerator.generate(
@@ -73,6 +79,10 @@ export class GenerationEngine {
       files.push(
         componentGenerator.generate(entity),
       );
+
+      files.push(
+        validationGenerator.generate(entity),
+      );
     }
 
     files.push(
@@ -88,14 +98,30 @@ export class GenerationEngine {
       fileType: 'prisma-schema',
     });
 
+    const { generatedOutputValidator } = await import('../validation/compiler/generated-output.validator');
+    const validation =
+      generatedOutputValidator.validateAndRepair({
+        appId: crypto.randomUUID(),
+        appName: understanding.appName,
+        prismaSchema,
+        files,
+        routeConfig,
+        entitySchemas,
+        generatedAt: new Date().toISOString(),
+      });
+
     return {
       appId: crypto.randomUUID(),
       appName: understanding.appName,
-      prismaSchema,
-      files,
+      prismaSchema: validation.prismaSchema,
+      files: validation.files,
       routeConfig,
       entitySchemas,
       generatedAt: new Date().toISOString(),
+      validation: {
+        valid: validation.valid,
+        issues: validation.issues,
+      },
     };
   }
 }
@@ -138,3 +164,7 @@ export {
 export {
   layoutGenerator,
 } from './code/layout.generator';
+
+export {
+  validationGenerator,
+} from './code/validation.generator';

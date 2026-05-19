@@ -4,7 +4,9 @@ export type PrismaFieldType =
   | 'Float'
   | 'Boolean'
   | 'DateTime'
-  | 'Json';
+  | 'Json'
+  | 'String[]'
+  | 'Int[]';
 
 export type UIComponentType =
   | 'Input'
@@ -35,6 +37,10 @@ export interface FieldSchema {
   isUnique?: boolean;
   isId?: boolean;
   defaultValue?: string;
+  isNullable?: boolean;
+  minLength?: number;
+  maxLength?: number;
+  enumValues?: string[];
   uiComponent: UIComponentType;
   isRelation?: boolean;
   relationTo?: string;
@@ -46,6 +52,11 @@ export interface RelationSchema {
   toEntity: string;
   fieldName: string;
   isRequired: boolean;
+  relationName: string;
+  ownerEntity: string;
+  inverseFieldName: string;
+  foreignKeyField?: string;
+  references?: string;
 }
 
 export interface EntitySchema {
@@ -90,4 +101,13 @@ export interface GenerationResult {
   routeConfig: AppRouteConfig;
   entitySchemas: EntitySchema[];
   generatedAt: string;
+  validation?: {
+    valid: boolean;
+    issues: Array<{
+      stage: string;
+      filePath?: string;
+      message: string;
+      repaired: boolean;
+    }>;
+  };
 }

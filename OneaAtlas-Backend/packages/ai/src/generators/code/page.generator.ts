@@ -26,7 +26,7 @@ const generateColumns = (
     .map(
       (field) => `{
     accessorKey: '${field.name}',
-    header: '${field.name}',
+    header: '${field.name.replace(/([A-Z])/g, ' $1').replace(/^./, (char) => char.toUpperCase())}',
   }`,
     )
     .join(',\n');
@@ -78,7 +78,7 @@ ${generateColumns(displayFields)}
 ];
 
 export default function ${entity.namePlural}Page() {
-  const { data = [] } = useQuery({
+  const { data = [], isLoading, isError } = useQuery({
     queryKey: ['${entity.nameSlug}'],
     queryFn: async () => {
       const response = await fetch('${entity.apiPath}');
@@ -100,7 +100,24 @@ export default function ${entity.namePlural}Page() {
         </Link>
       </div>
 
-      <DataTable columns={columns} data={data} />
+      {isLoading ? (
+        <div className="rounded-md border p-8 text-sm text-muted-foreground">
+          Loading ${entity.namePlural.toLowerCase()}...
+        </div>
+      ) : isError ? (
+        <div className="rounded-md border border-red-200 bg-red-50 p-8 text-sm text-red-700">
+          Unable to load ${entity.namePlural.toLowerCase()}.
+        </div>
+      ) : data.length === 0 ? (
+        <div className="rounded-md border p-8 text-center">
+          <p className="font-medium">No ${entity.namePlural.toLowerCase()} yet</p>
+          <p className="text-sm text-muted-foreground">
+            Create the first record to start using this workflow.
+          </p>
+        </div>
+      ) : (
+        <DataTable columns={columns} data={data} />
+      )}
     </div>
   );
 }
@@ -199,11 +216,9 @@ const buildCreatePage = (
     entityName: entity.name,
     content: `'use client';
 
-import { z } from 'zod';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
-
-const schema = z.object({});
+import { toast } from 'sonner';
 
 export default function Create${entity.name}Page() {
   const router = useRouter();
@@ -211,7 +226,7 @@ export default function Create${entity.name}Page() {
   const { register, handleSubmit } = useForm();
 
   const onSubmit = async (values: unknown) => {
-    await fetch('${entity.apiPath}', {
+    const response = await fetch('${entity.apiPath}', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -219,6 +234,12 @@ export default function Create${entity.name}Page() {
       body: JSON.stringify(values),
     });
 
+    if (!response.ok) {
+      toast.error('Could not create ${entity.name}.');
+      return;
+    }
+
+    toast.success('${entity.name} created.');
     router.push('/${entity.nameSlug}');
   };
 

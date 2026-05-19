@@ -32,27 +32,63 @@ const buildFieldLine = (field: FieldSchema): string => {
   return `  ${field.name} ${field.prismaType} ${attributes.join(' ')}`.trim();
 };
 
+const buildScalarForeignKeyLine = (
+  relation: RelationSchema,
+): string | null => {
+  if (!relation.foreignKeyField) return null;
+  const required = relation.isRequired && relation.type === 'one-to-one';
+  const unique = relation.type === 'one-to-one' ? ' @unique' : '';
+  return `  ${relation.foreignKeyField} String${required ? '' : '?'}${unique}`;
+};
+
 const buildRelationLine = (
   entity: EntitySchema,
   relation: RelationSchema,
 ): string | null => {
-  if (relation.fromEntity !== entity.name) {
+  if (relation.type === 'one-to-many') {
+    if (entity.name === relation.fromEntity) {
+      return `  ${relation.fieldName} ${relation.toEntity}[] @relation("${relation.relationName}")`;
+    }
+
+    if (entity.name === relation.toEntity) {
+      return `  ${relation.inverseFieldName} ${relation.fromEntity}? @relation("${relation.relationName}", fields: [${relation.foreignKeyField}], references: [${relation.references ?? 'id'}], onDelete: SetNull)`;
+    }
+
     return null;
   }
 
-  if (relation.type === 'one-to-many') {
-    return `  ${relation.fieldName} ${relation.toEntity}[]`;
-  }
-
   if (relation.type === 'many-to-many') {
-    return `  ${relation.fieldName} ${relation.toEntity}[]`;
+    if (entity.name === relation.fromEntity) {
+      return `  ${relation.fieldName} ${relation.toEntity}[] @relation("${relation.relationName}")`;
+    }
+
+    if (entity.name === relation.toEntity) {
+      return `  ${relation.inverseFieldName} ${relation.fromEntity}[] @relation("${relation.relationName}")`;
+    }
+
+    return null;
   }
 
-  return `  ${relation.fieldName} ${relation.toEntity}?`;
+  if (relation.type === 'one-to-one') {
+    if (entity.name === relation.fromEntity) {
+      return `  ${relation.fieldName} ${relation.toEntity}? @relation("${relation.relationName}")`;
+    }
+
+    if (entity.name === relation.toEntity) {
+      return `  ${relation.inverseFieldName} ${relation.fromEntity} @relation("${relation.relationName}", fields: [${relation.foreignKeyField}], references: [${relation.references ?? 'id'}], onDelete: Cascade)`;
+    }
+  }
+
+  return null;
 };
 
 const buildModelBlock = (entity: EntitySchema): string => {
   const fieldLines = entity.fields.map(buildFieldLine);
+
+  const foreignKeyLines = entity.relations
+    .filter((relation) => relation.ownerEntity === entity.name)
+    .map(buildScalarForeignKeyLine)
+    .filter((line): line is string => Boolean(line));
 
   const relationLines = entity.relations
     .map((relation) => buildRelationLine(entity, relation))
@@ -60,7 +96,7 @@ const buildModelBlock = (entity: EntitySchema): string => {
 
   return `
 model ${entity.name} {
-${[...fieldLines, ...relationLines].join('\n')}
+${[...fieldLines, ...foreignKeyLines, ...relationLines].join('\n')}
 
   @@index([tenantId])
   @@map("${entity.tableName}")
@@ -100,6 +136,24 @@ model Contact {
   return `${header}\n\n${models}`;
 };
 
+export const normalizePrismaSchema = (
+  entities: EntitySchema[],
+): EntitySchema[] => {
+  return entities.map((entity) => ({
+    ...entity,
+    relations: entity.relations.filter((relation) =>
+      [relation.fromEntity, relation.toEntity].includes(entity.name),
+    ),
+  }));
+};
+
+export const repairPrismaSchema = (content: string): string => {
+  return content
+    .replace(/\s+@relation\("([^"]+)"\)\s+@relation\("\1"\)/g, ' @relation("$1")')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+};
+
 export const validatePrismaSchema = (
   content: string,
 ): { valid: boolean; error?: string } => {
@@ -135,6 +189,8 @@ export const validatePrismaSchema = (
 
 export const prismaBuilder = {
   build: buildPrismaSchema,
+  normalize: normalizePrismaSchema,
+  repair: repairPrismaSchema,
   validate: validatePrismaSchema,
 };
 
