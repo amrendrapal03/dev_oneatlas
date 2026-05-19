@@ -10,12 +10,18 @@ import { logger } from '../../shared/utils/logger';
  * Claude Provider using the official @anthropic-ai/sdk.
  */
 export class ClaudeProvider extends BaseProvider {
+  readonly name = 'anthropic' as const;
+  readonly providerName = 'ANTHROPIC' as const;
   private client: Anthropic;
 
-  constructor(config: ProviderConfig) {
-    super(config);
+  constructor(config: Partial<ProviderConfig> = {}) {
+    const apiKey = config.apiKey || process.env.ANTHROPIC_API_KEY;
+    if (!apiKey) {
+      throw new Error("Anthropic API key is missing. Set ANTHROPIC_API_KEY.");
+    }
+    super({ ...config, apiKey });
     this.client = new Anthropic({
-      apiKey: config.apiKey,
+      apiKey,
       timeout: config.timeoutMs || PROVIDER_CONFIG.ANTHROPIC.TIMEOUT_MS,
       maxRetries: config.maxRetries ?? PROVIDER_CONFIG.ANTHROPIC.MAX_RETRIES,
     });

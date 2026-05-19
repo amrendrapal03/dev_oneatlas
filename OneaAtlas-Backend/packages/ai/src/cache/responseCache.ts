@@ -11,7 +11,7 @@
 // =============================================================================
 
 import { Redis } from "@upstash/redis";
-import type { CompletionResponse } from "../types";
+import type { CompletionResponse } from "../gateway/types/gateway.types";
 
 const PREFIX = "ai:cache:";
 

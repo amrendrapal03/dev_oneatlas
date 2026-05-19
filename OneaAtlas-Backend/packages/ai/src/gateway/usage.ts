@@ -1,7 +1,5 @@
 // =============================================================================
-// packages/ai/src/usage.ts
-//
-// Row 20 — AI Gateway: Token Usage Tracker
+// packages/ai/src/gateway/usage.ts
 //
 // Writes per-completion usage records to Upstash Redis.
 // Stored as a Redis list so the admin panel / billing can aggregate.
@@ -13,8 +11,8 @@
 // =============================================================================
 
 import { Redis } from "@upstash/redis";
-import type { UsageRecord } from "./types";
-import { estimateCostCents } from "./models";
+import type { UsageRecord } from "./types/gateway.types";
+import { estimateCostCents } from "./config/models.config";
 
 const MAX_LIST_LEN = 10_000;
 

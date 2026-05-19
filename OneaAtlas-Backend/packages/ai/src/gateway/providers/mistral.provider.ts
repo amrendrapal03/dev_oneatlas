@@ -9,15 +9,18 @@ import { SafeCompletionExtractor } from './safe-completion';
  * Mistral Provider using the OpenAI-compatible SDK.
  */
 export class MistralProvider extends BaseProvider {
+  readonly name = 'mistral' as const;
+  readonly providerName = 'MISTRAL' as const;
   private client: OpenAI;
 
-  constructor(config: ProviderConfig) {
-    super(config);
-    if (!config.apiKey) {
-      throw new Error("MistralProvider requires an API key.");
+  constructor(config: Partial<ProviderConfig> = {}) {
+    const apiKey = config.apiKey || process.env.MISTRAL_API_KEY;
+    if (!apiKey) {
+      throw new Error("Mistral API key is missing. Set MISTRAL_API_KEY.");
     }
+    super({ ...config, apiKey });
     this.client = new OpenAI({
-      apiKey: config.apiKey,
+      apiKey,
       baseURL: PROVIDER_CONFIG.MISTRAL.BASE_URL,
       timeout: config.timeoutMs || PROVIDER_CONFIG.MISTRAL.TIMEOUT_MS,
       maxRetries: config.maxRetries ?? PROVIDER_CONFIG.MISTRAL.MAX_RETRIES,

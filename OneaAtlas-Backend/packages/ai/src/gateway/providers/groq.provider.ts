@@ -17,12 +17,18 @@ import { SafeCompletionExtractor } from './safe-completion';
  * This is critical: if we throw here, the Recovery pipeline never gets a chance to run.
  */
 export class GroqProvider extends BaseProvider {
+  readonly name = 'groq' as const;
+  readonly providerName = 'GROQ' as const;
   private client: OpenAI;
 
-  constructor(config: ProviderConfig) {
-    super(config);
+  constructor(config: Partial<ProviderConfig> = {}) {
+    const apiKey = config.apiKey || process.env.GROQ_API_KEY;
+    if (!apiKey) {
+      throw new Error("Groq API key is missing. Set GROQ_API_KEY.");
+    }
+    super({ ...config, apiKey });
     this.client = new OpenAI({
-      apiKey: config.apiKey,
+      apiKey,
       baseURL: PROVIDER_CONFIG.GROQ.BASE_URL,
       timeout: config.timeoutMs ?? PROVIDER_CONFIG.GROQ.TIMEOUT_MS,
       maxRetries: config.maxRetries ?? PROVIDER_CONFIG.GROQ.MAX_RETRIES,

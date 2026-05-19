@@ -8,12 +8,18 @@ import { SafeCompletionExtractor } from './safe-completion';
 import { logger } from '../../shared/utils/logger';
 
 export class OpenAIProvider extends BaseProvider {
+  readonly name = 'openai' as const;
+  readonly providerName = 'OPENAI' as const;
   private client: OpenAI;
 
-  constructor(config: ProviderConfig) {
-    super(config);
+  constructor(config: Partial<ProviderConfig> = {}) {
+    const apiKey = config.apiKey || process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      throw new Error("OpenAI API key is missing. Set OPENAI_API_KEY.");
+    }
+    super({ ...config, apiKey });
     this.client = new OpenAI({
-      apiKey: config.apiKey,
+      apiKey,
       timeout: config.timeoutMs || PROVIDER_CONFIG.OPENAI.TIMEOUT_MS,
       maxRetries: config.maxRetries ?? PROVIDER_CONFIG.OPENAI.MAX_RETRIES,
     });

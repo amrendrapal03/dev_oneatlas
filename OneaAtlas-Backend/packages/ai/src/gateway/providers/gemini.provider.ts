@@ -8,14 +8,17 @@ import { PROVIDER_CONFIG } from '../config/provider.config';
  * Gemini Provider using the official @google/genai SDK.
  */
 export class GeminiProvider extends BaseProvider {
+  readonly name = 'google' as const;
+  readonly providerName = 'GEMINI' as const;
   private client: GoogleGenAI;
 
-  constructor(config: ProviderConfig) {
-    super(config);
-    if (!config.apiKey) {
-      throw new Error("GeminiProvider requires an API key.");
+  constructor(config: Partial<ProviderConfig> = {}) {
+    const apiKey = config.apiKey || process.env.GOOGLE_AI_API_KEY || process.env.GOOGLE_API_KEY;
+    if (!apiKey) {
+      throw new Error("Gemini API key is missing. Set GOOGLE_AI_API_KEY or GOOGLE_API_KEY.");
     }
-    this.client = new GoogleGenAI({ apiKey: config.apiKey });
+    super({ ...config, apiKey });
+    this.client = new GoogleGenAI({ apiKey });
   }
 
   async generate<T>(request: AIRequest<T>): Promise<AIResponse<T>> {

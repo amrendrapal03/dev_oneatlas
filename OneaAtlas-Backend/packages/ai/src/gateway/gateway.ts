@@ -1,28 +1,11 @@
 // =============================================================================
-// packages/ai/src/gateway.ts
+// packages/ai/src/gateway/gateway.ts
 //
-// Row 20 — AI Gateway: Core Orchestrator
-//
-// The single entry point for all AI completions across OneAtlas.
-// Responsibilities:
-//   1. Cache check  — serve from Redis if cacheKey supplied
-//   2. Provider selection — pick primary, fallback on failure
-//   3. Retry with exponential backoff — for retryable errors only
-//   4. Usage tracking — fire-and-forget after each live completion
-//   5. JSON validation — parse + return typed JSON when jsonMode=true
-//
-// Usage:
-//   import { gateway } from "@oneatlas/ai";
-//
-//   const res = await gateway.complete({
-//     tier: "fast",
-//     messages: [{ role: "user", content: "Generate a CRM schema" }],
-//     jsonMode: true,
-//     cacheKey: "crm-schema-v1",
-//   });
+// Consolidated entry point for simple AI completions.
+// Uses the consolidated provider instances under packages/ai/src/gateway/providers/
 // =============================================================================
 
-import type {
+import {
   AIProvider,
   AIProviderClient,
   CompletionRequest,
@@ -30,18 +13,22 @@ import type {
   ErrorDiagnostic,
   GatewayConfig,
   JsonCompletionResponse,
-  ModelTier,
   UsageRecord,
-} from "./types";
-import { AIGatewayError } from "./types";
-import { AnthropicProvider } from "./providers/anthropic";
-import { OpenAIProvider }    from "./providers/openai";
-import { GoogleProvider }    from "./providers/google";
-import { DeepSeekProvider }  from "./providers/deepseek";
-import { GroqProvider }      from "./providers/groq";
-import { OpenRouterProvider } from "./providers/openrouter";
-import { diagnoseError }     from "./types";
-import { getCachedResponse, setCachedResponse } from "./cache/responseCache";
+  AIGatewayError,
+  diagnoseError,
+  LegacyModelTier
+} from "./types/gateway.types";
+import { ModelTier } from "./config/models.config";
+
+import { ClaudeProvider } from "./providers/claude.provider";
+import { OpenAIProvider } from "./providers/openai.provider";
+import { GeminiProvider } from "./providers/gemini.provider";
+import { DeepSeekProvider } from "./providers/deepseek.provider";
+import { GroqProvider } from "./providers/groq.provider";
+import { OpenRouterProvider } from "./providers/openrouter.provider";
+import { MistralProvider } from "./providers/mistral.provider";
+
+import { getCachedResponse, setCachedResponse } from "../cache/responseCache";
 import { trackUsage } from "./usage";
 
 // ── Default gateway config ────────────────────────────────────────────────────
@@ -62,18 +49,23 @@ const FALLBACK_PRIORITY: AIProvider[] = [
   "deepseek",
   "openai",
   "anthropic",
+  "mistral",
 ];
 
 const PROVIDER_KEY_ENV: Record<AIProvider, string> = {
   groq: "GROQ_API_KEY",
   openrouter: "OPENROUTER_API_KEY",
-  google: "GOOGLE_API_KEY",
+  google: "GOOGLE_API_KEY", // we also check GOOGLE_AI_API_KEY in isProviderConfigured
   deepseek: "DEEPSEEK_API_KEY",
   openai: "OPENAI_API_KEY",
   anthropic: "ANTHROPIC_API_KEY",
+  mistral: "MISTRAL_API_KEY",
 };
 
 function isProviderConfigured(provider: AIProvider): boolean {
+  if (provider === "google") {
+    return Boolean(process.env.GOOGLE_AI_API_KEY || process.env.GOOGLE_API_KEY);
+  }
   return Boolean(process.env[PROVIDER_KEY_ENV[provider]]);
 }
 
@@ -81,12 +73,13 @@ function isProviderConfigured(provider: AIProvider): boolean {
 
 function buildProvider(name: AIProvider): AIProviderClient {
   switch (name) {
-    case "anthropic":  return new AnthropicProvider();
+    case "anthropic":  return new ClaudeProvider();
     case "openai":     return new OpenAIProvider();
-    case "google":     return new GoogleProvider();
+    case "google":     return new GeminiProvider();
     case "deepseek":   return new DeepSeekProvider();
     case "groq":       return new GroqProvider();
     case "openrouter": return new OpenRouterProvider();
+    case "mistral":    return new MistralProvider();
   }
 }
 
@@ -99,6 +92,7 @@ function inferProviderFromModel(model?: string): AIProvider | undefined {
   if (value.includes("gpt") || value.includes("o1") || value.includes("openai")) return "openai";
   if (value.includes("groq") || value.includes("llama")) return "groq";
   if (value.includes("openrouter")) return "openrouter";
+  if (value.includes("mistral")) return "mistral";
   return undefined;
 }
 
@@ -145,7 +139,7 @@ export class AIGateway {
   // ── Main completion ─────────────────────────────────────────────────────────
 
   async complete(req: CompletionRequest): Promise<CompletionResponse> {
-    const tier: ModelTier = req.tier ?? "smart";
+    const tier = req.tier ?? "smart";
 
     // 1. Cache check
     if (this.config.cacheEnabled && req.cacheKey) {

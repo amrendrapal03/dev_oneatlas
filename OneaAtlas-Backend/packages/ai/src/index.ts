@@ -1,15 +1,14 @@
 // =============================================================================
 // packages/ai/src/index.ts
 //
-// Row 20 — AI Gateway: Public API
-//
-// Import from "@oneatlas/ai" everywhere.
+// The single canonical public entrypoint for OneAtlas AI packages.
+// Callers must import from "@oneatlas/ai" directly.
 // =============================================================================
 
-// Gateway
-export { AIGateway, gateway } from "./gateway";
+// Consolidated Gateway Orchestrators
+export { AIGateway, gateway } from "./gateway/gateway";
 
-// Types
+// Core and Diagnostic Types
 export type {
   AIProvider,
   AIProviderClient,
@@ -18,29 +17,30 @@ export type {
   JsonCompletionResponse,
   GatewayConfig,
   ErrorDiagnostic,
-  ModelTier,
   ProviderRetryEvent,
   ProviderSelectionEvent,
   UsageRecord,
-} from "./types";
-export { AIGatewayError, diagnoseError } from "./types";
+} from "./gateway/types/gateway.types";
+export { AIGatewayError, diagnoseError } from "./gateway/types/gateway.types";
 
-// Model registry helpers
-export { getModelId, getModelCost, estimateCostCents } from "./models";
+// Model Registry Helpers
+export { getModelId, getModelCost, estimateCostCents } from "./gateway/config/models.config";
+export type { ModelTier } from "./gateway/config/models.config";
 
-// Usage tracking
-export { trackUsage, getOrgUsage, getOrgUsageSummary } from "./usage";
+// Usage Tracking & Redis Analytics
+export { trackUsage, getOrgUsage, getOrgUsageSummary } from "./gateway/usage";
 
-// Cache (for manual cache invalidation)
+// Cache Utilities
 export { getCachedResponse, setCachedResponse, invalidateCachedResponse } from "./cache/responseCache";
 
-// Providers (exported so callers can instantiate directly if needed)
-export { AnthropicProvider } from "./providers/anthropic";
-export { OpenAIProvider }    from "./providers/openai";
-export { GoogleProvider }    from "./providers/google";
-export { DeepSeekProvider }  from "./providers/deepseek";
-export { GroqProvider }      from "./providers/groq";
-export { OpenRouterProvider } from "./providers/openrouter";
+// Consolidated Providers (with Backwards Compatible Aliases)
+export { ClaudeProvider as AnthropicProvider } from "./gateway/providers/claude.provider";
+export { OpenAIProvider } from "./gateway/providers/openai.provider";
+export { GeminiProvider as GoogleProvider } from "./gateway/providers/gemini.provider";
+export { DeepSeekProvider } from "./gateway/providers/deepseek.provider";
+export { GroqProvider } from "./gateway/providers/groq.provider";
+export { OpenRouterProvider } from "./gateway/providers/openrouter.provider";
+export { MistralProvider } from "./gateway/providers/mistral.provider";
 
 // Team 3 Synthesis/Understanding Engine Exports
 export { ModelRouter } from "./gateway/router/model.router";

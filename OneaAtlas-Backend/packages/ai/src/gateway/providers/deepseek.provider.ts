@@ -9,12 +9,18 @@ import { SafeCompletionExtractor } from './safe-completion';
  * DeepSeek Provider using the OpenAI-compatible SDK.
  */
 export class DeepSeekProvider extends BaseProvider {
+  readonly name = 'deepseek' as const;
+  readonly providerName = 'DEEPSEEK' as const;
   private client: OpenAI;
 
-  constructor(config: ProviderConfig) {
-    super(config);
+  constructor(config: Partial<ProviderConfig> = {}) {
+    const apiKey = config.apiKey || process.env.DEEPSEEK_API_KEY;
+    if (!apiKey) {
+      throw new Error("DeepSeek API key is missing. Set DEEPSEEK_API_KEY.");
+    }
+    super({ ...config, apiKey });
     this.client = new OpenAI({
-      apiKey: config.apiKey,
+      apiKey,
       baseURL: PROVIDER_CONFIG.DEEPSEEK.BASE_URL,
       timeout: config.timeoutMs || PROVIDER_CONFIG.DEEPSEEK.TIMEOUT_MS,
       maxRetries: config.maxRetries ?? PROVIDER_CONFIG.DEEPSEEK.MAX_RETRIES,

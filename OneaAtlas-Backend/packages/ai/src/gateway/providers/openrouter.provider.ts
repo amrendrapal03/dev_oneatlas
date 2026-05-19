@@ -9,12 +9,18 @@ import { SafeCompletionExtractor } from './safe-completion';
  * OpenRouter Provider — uses the OpenAI-compatible SDK to access 100+ models.
  */
 export class OpenRouterProvider extends BaseProvider {
+  readonly name = 'openrouter' as const;
+  readonly providerName = 'OPENROUTER' as const;
   private client: OpenAI;
 
-  constructor(config: ProviderConfig) {
-    super(config);
+  constructor(config: Partial<ProviderConfig> = {}) {
+    const apiKey = config.apiKey || process.env.OPENROUTER_API_KEY;
+    if (!apiKey) {
+      throw new Error("OpenRouter API key is missing. Set OPENROUTER_API_KEY.");
+    }
+    super({ ...config, apiKey });
     this.client = new OpenAI({
-      apiKey: config.apiKey,
+      apiKey,
       baseURL: PROVIDER_CONFIG.OPENROUTER.BASE_URL,
       defaultHeaders: {
         'HTTP-Referer': 'https://oneatlas.dev', // Required by OpenRouter
