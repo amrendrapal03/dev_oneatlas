@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useAuth, UserButton } from "@clerk/nextjs";
@@ -17,8 +17,17 @@ export default function BuilderPage() {
   const projectId = params?.projectId as string;
   const router = useRouter();
   
-  const { getToken } = useAuth();
-  const { activeOrgId } = useAuthStore();
+  const { orgId, getToken } = useAuth();
+  const { activeOrgId, setActiveOrgId } = useAuthStore();
+
+  const hasCheckedAutoStart = useRef(false);
+
+  // Sync orgId with Zustand
+  useEffect(() => {
+    if (orgId) {
+      setActiveOrgId(orgId);
+    }
+  }, [orgId, setActiveOrgId]);
   
   const {
     prompt,
@@ -52,10 +61,17 @@ export default function BuilderPage() {
         const p = projects.find(p => p.id === projectId);
         if (p) {
           setProject(p);
-          if (p.prompt && !prompt) setPrompt(p.prompt);
+          let currentPrompt = prompt;
+          if (p.prompt && !prompt) {
+            setPrompt(p.prompt);
+            currentPrompt = p.prompt;
+          }
           if (p.generatedCode) {
             setGenerationResult(p.generatedCode);
             setSseState("completed");
+          } else if (currentPrompt && !hasCheckedAutoStart.current) {
+            hasCheckedAutoStart.current = true;
+            handleGenerate(currentPrompt);
           }
         }
       } catch (err) {
@@ -67,13 +83,14 @@ export default function BuilderPage() {
     loadProject();
   }, [activeOrgId, projectId, getToken]);
 
-  const handleGenerate = async () => {
-    if (!activeOrgId || !projectId || !prompt.trim()) return;
+  const handleGenerate = async (overridePrompt?: string) => {
+    const promptToUse = overridePrompt || prompt;
+    if (!activeOrgId || !projectId || !promptToUse.trim()) return;
     const token = await getToken();
     if (!token) return;
 
     resetBuilder();
-    setPrompt(prompt); // restore prompt after reset
+    setPrompt(promptToUse); // restore prompt after reset
     setSseState("connecting");
     setErrorMessage(null);
 
@@ -84,7 +101,7 @@ export default function BuilderPage() {
       activeOrgId,
       projectId,
       token,
-      { prompt, model: selectedModel },
+      { prompt: promptToUse, model: selectedModel },
       controller.signal,
       (event, data) => {
         if (event === "status") {
@@ -179,7 +196,7 @@ export default function BuilderPage() {
             ) : (
               <Button 
                 variant="default" 
-                onClick={handleGenerate} 
+                onClick={() => handleGenerate()} 
                 disabled={!prompt.trim()}
                 className="w-full bg-[#635BFF] hover:bg-[#635BFF]/90 text-white"
               >

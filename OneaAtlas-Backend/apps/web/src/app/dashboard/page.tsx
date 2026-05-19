@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useProjectStore } from "@/store/useProjectStore";
 import { getProjects, createProject } from "@/services/projects";
+import { useBuilderStore } from "@/store/useBuilderStore";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -51,6 +52,43 @@ export default function DashboardPage() {
     }
     fetchProjects();
   }, [orgId, getToken, setProjects]);
+
+  // Handle pending generation prompt from landing page
+  useEffect(() => {
+    async function handlePendingPrompt() {
+      if (!orgId) return;
+      const pendingPrompt = localStorage.getItem("pending_generation_prompt");
+      if (!pendingPrompt) return;
+
+      // Remove immediately to prevent duplicate requests
+      localStorage.removeItem("pending_generation_prompt");
+
+      try {
+        const token = await getToken();
+        if (!token) return;
+
+        const rawName = pendingPrompt.trim().split("\n")[0];
+        const projectName = rawName.length > 30 ? `${rawName.substring(0, 30)}...` : rawName;
+
+        const newProj = await createProject(orgId, token, {
+          name: projectName,
+          description: "Created from landing page prompt.",
+          prompt: pendingPrompt,
+          type: "CRUD_APP"
+        });
+
+        addProject(newProj);
+        useBuilderStore.getState().setPrompt(pendingPrompt);
+        router.push(`/builder/${newProj.id}`);
+      } catch (err) {
+        console.error("Failed to create pending project", err);
+      }
+    }
+
+    if (orgId && !loading) {
+      handlePendingPrompt();
+    }
+  }, [orgId, loading, getToken, addProject, router]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
