@@ -14,56 +14,56 @@ export interface RouteConfig {
  */
 export const ROUTING_CONFIG: Record<string, RouteConfig> = {
   RECOVERY: {
-    primaryProvider: 'OPENROUTER',
-    fallbackProviders: ['GROQ'],
+    primaryProvider: 'GROQ',
+    fallbackProviders: ['OPENROUTER', 'GEMINI', 'DEEPSEEK', 'OPENAI', 'ANTHROPIC'],
     preferredTier: 'FAST',
   },
 
   INTENT_EXTRACTION: {
     primaryProvider: 'GROQ',
-    fallbackProviders: ['OPENROUTER'],
+    fallbackProviders: ['OPENROUTER', 'GEMINI', 'DEEPSEEK', 'OPENAI', 'ANTHROPIC'],
     preferredTier: 'FAST',
   },
 
   FEATURE_EXTRACTION: {
-    primaryProvider: 'OPENROUTER',
-    fallbackProviders: ['GROQ'],
+    primaryProvider: 'GROQ',
+    fallbackProviders: ['OPENROUTER', 'GEMINI', 'DEEPSEEK', 'OPENAI', 'ANTHROPIC'],
     preferredTier: 'CAPABLE',
   },
 
   MUTATION_CLASSIFICATION: {
     primaryProvider: 'GROQ',
-    fallbackProviders: ['OPENROUTER'],
+    fallbackProviders: ['OPENROUTER', 'GEMINI', 'DEEPSEEK', 'OPENAI', 'ANTHROPIC'],
     preferredTier: 'FAST',
   },
 
   GRAPH_MUTATION: {
-    primaryProvider: 'OPENROUTER',
-    fallbackProviders: ['GROQ'],
+    primaryProvider: 'GROQ',
+    fallbackProviders: ['OPENROUTER', 'GEMINI', 'DEEPSEEK', 'OPENAI', 'ANTHROPIC'],
     preferredTier: 'CAPABLE',
   },
 
   WORKFLOW_EXTRACTION: {
-    primaryProvider: 'OPENROUTER',
-    fallbackProviders: ['GROQ'],
+    primaryProvider: 'GROQ',
+    fallbackProviders: ['OPENROUTER', 'GEMINI', 'DEEPSEEK', 'OPENAI', 'ANTHROPIC'],
     preferredTier: 'REASONING',
   },
 
   LONG_CONTEXT_ANALYSIS: {
-    primaryProvider: 'OPENROUTER',
-    fallbackProviders: ['GROQ'],
+    primaryProvider: 'GROQ',
+    fallbackProviders: ['OPENROUTER', 'GEMINI', 'DEEPSEEK', 'OPENAI', 'ANTHROPIC'],
     preferredTier: 'REASONING',
   },
 
   NORMALIZATION_REPAIR: {
     primaryProvider: 'GROQ',
-    fallbackProviders: ['OPENROUTER'],
+    fallbackProviders: ['OPENROUTER', 'GEMINI', 'DEEPSEEK', 'OPENAI', 'ANTHROPIC'],
     preferredTier: 'FAST',
   },
 
   DEFAULT: {
-    primaryProvider: 'OPENROUTER',
-    fallbackProviders: ['GROQ'],
+    primaryProvider: 'GROQ',
+    fallbackProviders: ['OPENROUTER', 'GEMINI', 'DEEPSEEK', 'OPENAI', 'ANTHROPIC'],
     preferredTier: 'CAPABLE',
   }
 };

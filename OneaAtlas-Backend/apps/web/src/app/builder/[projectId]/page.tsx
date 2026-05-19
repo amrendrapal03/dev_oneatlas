@@ -39,6 +39,7 @@ export default function BuilderPage() {
     setPrompt,
     setModel,
     setSseState,
+    setGenerationPhase,
     addLog,
     setGenerationResult,
     setErrorMessage,
@@ -106,9 +107,28 @@ export default function BuilderPage() {
       (event, data) => {
         if (event === "status") {
           setSseState("streaming");
+          setGenerationPhase(data.step);
           addLog(data.step, data.message);
+        } else if (event === "provider") {
+          setSseState("streaming");
+          setGenerationPhase("provider_selection");
+          addLog("provider", data.message);
+        } else if (event === "fallback") {
+          setSseState("streaming");
+          setGenerationPhase("fallback");
+          addLog("fallback", data.message);
+        } else if (event === "retry") {
+          setSseState("streaming");
+          setGenerationPhase("retry");
+          addLog("retry", data.message);
+        } else if (event === "progress") {
+          setGenerationPhase(data.phase);
+        } else if (event === "done") {
+          setGenerationPhase("complete");
+          addLog("done", `Completed with ${data.provider?.toUpperCase?.() ?? "AI"} ${data.model ? `(${data.model})` : ""}`);
         } else if (event === "error") {
           setSseState("error");
+          setGenerationPhase("error");
           setErrorMessage(data.message);
         }
       },

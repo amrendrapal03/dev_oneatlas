@@ -43,6 +43,8 @@ export async function generateApp(
     }
 
     let buffer = "";
+    let sawDone = false;
+    let sawError = false;
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -61,14 +63,21 @@ export async function generateApp(
         }
         if (data) {
           try {
-            onEvent(eventName, JSON.parse(data));
+            const parsed = JSON.parse(data);
+            if (eventName === "done") sawDone = true;
+            if (eventName === "error") sawError = true;
+            onEvent(eventName, parsed);
           } catch(e) {
             console.error("Failed to parse SSE data", data);
           }
         }
       }
     }
-    onDone();
+    if (sawDone && !sawError) {
+      onDone();
+    } else if (!sawDone && !sawError) {
+      onError("Streaming interruption: connection closed before completion");
+    }
   } catch (err: any) {
     if (err.name === "AbortError") {
       console.log("Generation aborted by user.");

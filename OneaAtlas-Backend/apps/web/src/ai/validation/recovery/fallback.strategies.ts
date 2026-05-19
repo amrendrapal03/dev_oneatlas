@@ -28,7 +28,7 @@ export const FAST_RETRY_CONFIG: RetryConfig = {
  * Allows 1 retry and attempts LLM recovery. 45s timeout.
  */
 export const STANDARD_RETRY_CONFIG: RetryConfig = {
-  maxAttempts: 2,
+  maxAttempts: 4,
   baseDelayMs: 1000,
   maxDelayMs: 5000,
   timeoutMs: 45000,
@@ -41,7 +41,7 @@ export const STANDARD_RETRY_CONFIG: RetryConfig = {
  * Required for Mistral Large.
  */
 export const CRITICAL_RETRY_CONFIG: RetryConfig = {
-  maxAttempts: 2,
+  maxAttempts: 4,
   baseDelayMs: 1000,
   maxDelayMs: 5000,
   timeoutMs: 45000, 

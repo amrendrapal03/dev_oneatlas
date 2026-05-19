@@ -28,7 +28,7 @@ export class ModelRouter {
     const activeKeys = {
       openaiKey: keys.openaiKey || process.env.OPENAI_API_KEY,
       anthropicKey: keys.anthropicKey || process.env.ANTHROPIC_API_KEY,
-      geminiKey: keys.geminiKey || process.env.GEMINI_API_KEY,
+      geminiKey: keys.geminiKey || process.env.GOOGLE_API_KEY,
       groqKey: keys.groqKey || process.env.GROQ_API_KEY,
       deepseekKey: keys.deepseekKey || process.env.DEEPSEEK_API_KEY,
       openrouterKey: keys.openrouterKey || process.env.OPENROUTER_API_KEY,

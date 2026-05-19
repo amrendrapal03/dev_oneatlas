@@ -19,7 +19,7 @@ import {
   ConflictError,
   RATE_LIMITS,
 } from "@oneatlas/shared";
-import { gateway } from "@oneatlas/ai";
+import { diagnoseError, gateway } from "@oneatlas/ai";
 import { requireOrgMember } from "../../../../../../../../lib/auth";
 import { errorResponse, ok } from "../../../../../../../../lib/response";
 import { createAuditLog } from "@oneatlas/db";
@@ -141,6 +141,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
         try {
           send("status", { step: "init", message: "Starting AI generation…" });
+          send("progress", { phase: "init", completed: 0, total: 5 });
 
           const systemPrompt = `You are OneAtlas, an expert full-stack code generator.
 Generate a complete, production-ready web application based on the user's prompt.
@@ -154,6 +155,7 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
 }`;
 
           send("status", { step: "ai", message: "Calling AI model…" });
+          send("progress", { phase: "ai", completed: 1, total: 5 });
 
           const aiResult = await gateway.completeJson<Record<string, unknown>>({
             tier: body.model === "FAST" ? "fast" : "smart",
@@ -161,40 +163,48 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
             messages: [{ role: "user", content: body.prompt }],
             jsonMode: true,
             maxTokens: 8000,
-            onFallback: (failedProvider, err, nextProvider) => {
-              const errMsg = err instanceof Error ? err.message : String(err);
-              let displayReason = "Error occurred";
-              
-              if (errMsg.includes("402") || errMsg.toLowerCase().includes("balance") || errMsg.toLowerCase().includes("quota")) {
-                displayReason = "Insufficient Balance (Error 402)";
-              } else if (errMsg.includes("401") || errMsg.toLowerCase().includes("key") || errMsg.toLowerCase().includes("unauthorized")) {
-                displayReason = "Invalid API Key (Error 401)";
-              } else if (errMsg.includes("429") || errMsg.toLowerCase().includes("rate")) {
-                displayReason = "Rate Limit Reached (Error 429)";
-              } else if (errMsg.toLowerCase().includes("timeout") || errMsg.toLowerCase().includes("timed out")) {
-                displayReason = "Request Timeout";
-              } else if (errMsg.includes("500") || errMsg.includes("502") || errMsg.includes("503") || errMsg.includes("504")) {
-                displayReason = "Provider Server Error";
-              } else {
-                displayReason = "Connection Failure";
-              }
-
-              const nextMsg = nextProvider 
-                ? `Falling back to ${nextProvider.toUpperCase()}…` 
-                : "No further fallbacks configured.";
-              
-              send("status", { 
-                step: "ai_fallback", 
-                message: `${failedProvider.toUpperCase()} failed due to ${displayReason}. ${nextMsg}` 
+            onProviderSelected: ({ provider, attempt, totalProviders, providerOrder }) => {
+              send("provider", {
+                provider,
+                attempt,
+                totalProviders,
+                providerOrder,
+                message: `Using ${provider.toUpperCase()} (${attempt}/${totalProviders})`,
               });
-            }
+            },
+            onProviderRetry: ({ provider, attempt, maxRetries, delayMs, diagnostic }) => {
+              send("retry", {
+                provider,
+                attempt,
+                maxRetries,
+                delayMs,
+                diagnostic,
+                message: `${provider.toUpperCase()} transient failure (${diagnostic.code}); retrying in ${delayMs}ms.`,
+              });
+            },
+            onFallback: (failedProvider, err, nextProvider, diagnostic) => {
+              const diagnosis = diagnostic ?? diagnoseError(err);
+              const nextMsg = nextProvider
+                ? `Falling back to ${nextProvider.toUpperCase()}...`
+                : "No further fallbacks configured.";
+
+              send("fallback", {
+                failedProvider,
+                nextProvider: nextProvider ?? null,
+                diagnostic: diagnosis,
+                retryable: diagnosis.retryable,
+                message: `${failedProvider.toUpperCase()} failed: ${diagnosis.message} ${nextMsg}`,
+              });
+            },
           });
 
           send("status", { step: "parsing", message: "Parsing generated code…" });
+          send("progress", { phase: "parsing", completed: 3, total: 5 });
 
           const generatedCode = aiResult.data;
 
           send("status", { step: "saving", message: "Saving to database…" });
+          send("progress", { phase: "saving", completed: 4, total: 5 });
 
           // Persist generated code
           await prisma.project.update({
@@ -207,6 +217,8 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
                 generationStatus: "done",
                 generatedAt: new Date().toISOString(),
                 generationPrompt: body.prompt,
+                generationProvider: aiResult.provider,
+                generationModel: aiResult.model,
                 title: (generatedCode.metadata as Record<string, unknown>)
                   ?.title,
                 description: (
@@ -244,12 +256,17 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
           send("done", {
             projectId,
             generatedAt: new Date().toISOString(),
+            provider: aiResult.provider,
+            model: aiResult.model,
+            generationStatus: "done",
             summary: {
               pages: (generatedCode.pages as unknown[])?.length ?? 0,
               apiRoutes: (generatedCode.apiRoutes as unknown[])?.length ?? 0,
             },
           });
+          send("progress", { phase: "complete", completed: 5, total: 5 });
         } catch (err) {
+          const diagnosis = diagnoseError(err);
           // Mark generation as failed
           await prisma.project.update({
             where: { id: projectId },
@@ -257,14 +274,15 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
               metadata: {
                 ...(meta as object),
                 generationStatus: "failed",
-                generationError:
-                  err instanceof Error ? err.message : "Unknown error",
+                generationError: diagnosis.message,
+                generationErrorCode: diagnosis.code,
               } as any,
             },
           });
 
           send("error", {
-            message: err instanceof Error ? err.message : "Generation failed",
+            message: diagnosis.message,
+            diagnostic: diagnosis,
           });
         } finally {
           controller.close();

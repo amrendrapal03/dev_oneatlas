@@ -68,7 +68,20 @@ export interface CompletionRequest {
   /**
    * Optional callback triggered when a provider fails and is falling back.
    */
-  onFallback?: (provider: AIProvider, error: any, nextProvider?: AIProvider) => void;
+  onFallback?: (
+    provider: AIProvider,
+    error: any,
+    nextProvider?: AIProvider,
+    diagnostic?: ErrorDiagnostic,
+  ) => void;
+  /**
+   * Optional callback triggered before a provider is attempted.
+   */
+  onProviderSelected?: (event: ProviderSelectionEvent) => void;
+  /**
+   * Optional callback triggered when retrying a transient failure on the same provider.
+   */
+  onProviderRetry?: (event: ProviderRetryEvent) => void;
 }
 
 // ── Completion response ───────────────────────────────────────────────────────
@@ -143,11 +156,41 @@ export type DiagnosticCode =
   | "RATE_LIMITING"
   | "TIMEOUT"
   | "PROVIDER_UNAVAILABLE"
+  | "MALFORMED_RESPONSE"
+  | "STREAMING_INTERRUPTION"
+  | "PROVIDER_NOT_CONFIGURED"
   | "UNKNOWN_ERROR";
 
-export function diagnoseError(err: any): { code: DiagnosticCode; message: string; retryable: boolean } {
+export interface ErrorDiagnostic {
+  code: DiagnosticCode;
+  message: string;
+  retryable: boolean;
+}
+
+export interface ProviderSelectionEvent {
+  provider: AIProvider;
+  model?: string;
+  attempt: number;
+  totalProviders: number;
+  providerOrder: AIProvider[];
+}
+
+export interface ProviderRetryEvent {
+  provider: AIProvider;
+  attempt: number;
+  maxRetries: number;
+  delayMs: number;
+  diagnostic: ErrorDiagnostic;
+}
+
+function getStatusCode(err: any): number | undefined {
+  return err?.statusCode ?? err?.status ?? err?.response?.status;
+}
+
+export function diagnoseError(err: any): ErrorDiagnostic {
   const msg = (err instanceof Error ? err.message : String(err)) || "";
   const lowerMsg = msg.toLowerCase();
+  const statusCode = getStatusCode(err);
   
   let code: DiagnosticCode = "UNKNOWN_ERROR";
   let displayMessage = msg;
@@ -161,7 +204,7 @@ export function diagnoseError(err: any): { code: DiagnosticCode; message: string
   }
   // 2. Insufficient Balance
   else if (
-    err?.statusCode === 402 ||
+    statusCode === 402 ||
     lowerMsg.includes("insufficient balance") ||
     lowerMsg.includes("insufficient_balance") ||
     lowerMsg.includes("quota") ||
@@ -176,7 +219,8 @@ export function diagnoseError(err: any): { code: DiagnosticCode; message: string
   }
   // 3. Invalid API Key
   else if (
-    err?.statusCode === 401 ||
+    statusCode === 401 ||
+    statusCode === 403 ||
     lowerMsg.includes("invalid api key") ||
     lowerMsg.includes("api_key") ||
     lowerMsg.includes("unauthorized") ||
@@ -189,7 +233,7 @@ export function diagnoseError(err: any): { code: DiagnosticCode; message: string
   }
   // 4. Rate Limiting
   else if (
-    err?.statusCode === 429 ||
+    statusCode === 429 ||
     lowerMsg.includes("rate limit") ||
     lowerMsg.includes("too many requests") ||
     lowerMsg.includes("throttled")
@@ -198,9 +242,41 @@ export function diagnoseError(err: any): { code: DiagnosticCode; message: string
     displayMessage = "AI provider rate limit reached. Throttling request.";
     retryable = true;
   }
-  // 5. Provider Unavailable
+  // 5. Provider not configured
   else if (
-    (err?.statusCode && err.statusCode >= 500) ||
+    lowerMsg.includes("api_key is not configured") ||
+    lowerMsg.includes("api key is not configured") ||
+    lowerMsg.includes("not configured")
+  ) {
+    code = "PROVIDER_NOT_CONFIGURED";
+    displayMessage = "AI provider is not configured. Add the provider API key or remove it from the route.";
+    retryable = false;
+  }
+  // 6. Malformed response
+  else if (
+    lowerMsg.includes("malformed") ||
+    lowerMsg.includes("invalid json") ||
+    lowerMsg.includes("empty response") ||
+    lowerMsg.includes("missing generated text")
+  ) {
+    code = "MALFORMED_RESPONSE";
+    displayMessage = "AI provider returned a malformed or empty response.";
+    retryable = false;
+  }
+  // 7. Streaming interruption
+  else if (
+    lowerMsg.includes("stream interrupted") ||
+    lowerMsg.includes("streaming interruption") ||
+    lowerMsg.includes("connection closed before completion") ||
+    lowerMsg.includes("response stream")
+  ) {
+    code = "STREAMING_INTERRUPTION";
+    displayMessage = "The AI response stream was interrupted before completion.";
+    retryable = true;
+  }
+  // 8. Provider Unavailable
+  else if (
+    (statusCode && statusCode >= 500) ||
     lowerMsg.includes("unavailable") ||
     lowerMsg.includes("bad gateway") ||
     lowerMsg.includes("gateway timeout") ||
@@ -225,12 +301,15 @@ export class AIGatewayError extends Error {
     public readonly provider: AIProvider,
     public readonly statusCode?: number,
     public readonly retryable: boolean = false,
+    diagnosticCode?: DiagnosticCode,
   ) {
     super(message);
     this.name = "AIGatewayError";
     
     // Classify the error using diagnoseError
-    const diagnosis = diagnoseError(this);
+    const diagnosis = diagnosticCode
+      ? { code: diagnosticCode, message, retryable }
+      : diagnoseError(this);
     this.diagnosticCode = diagnosis.code;
     this.displayMessage = diagnosis.message;
   }

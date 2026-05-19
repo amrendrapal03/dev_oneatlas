@@ -17,10 +17,13 @@ export type {
   CompletionResponse,
   JsonCompletionResponse,
   GatewayConfig,
+  ErrorDiagnostic,
   ModelTier,
+  ProviderRetryEvent,
+  ProviderSelectionEvent,
   UsageRecord,
 } from "./types";
-export { AIGatewayError } from "./types";
+export { AIGatewayError, diagnoseError } from "./types";
 
 // Model registry helpers
 export { getModelId, getModelCost, estimateCostCents } from "./models";

@@ -27,6 +27,7 @@ import type {
   AIProviderClient,
   CompletionRequest,
   CompletionResponse,
+  ErrorDiagnostic,
   GatewayConfig,
   JsonCompletionResponse,
   ModelTier,
@@ -46,13 +47,35 @@ import { trackUsage } from "./usage";
 // ── Default gateway config ────────────────────────────────────────────────────
 
 const DEFAULT_CONFIG: GatewayConfig = {
-  defaultProvider:        (process.env.AI_DEFAULT_PROVIDER as AIProvider) ?? "google",
-  fallbackProvider:       (process.env.AI_FALLBACK_PROVIDER as AIProvider) ?? "deepseek",
+  defaultProvider:        "groq",
+  fallbackProvider:       "openrouter",
   cacheEnabled:           process.env.AI_CACHE_ENABLED !== "false",
   usageTrackingEnabled:   process.env.AI_USAGE_TRACKING !== "false",
   maxRetries:             2,
   retryBaseDelayMs:       500,
 };
+
+const FALLBACK_PRIORITY: AIProvider[] = [
+  "groq",
+  "openrouter",
+  "google",
+  "deepseek",
+  "openai",
+  "anthropic",
+];
+
+const PROVIDER_KEY_ENV: Record<AIProvider, string> = {
+  groq: "GROQ_API_KEY",
+  openrouter: "OPENROUTER_API_KEY",
+  google: "GOOGLE_API_KEY",
+  deepseek: "DEEPSEEK_API_KEY",
+  openai: "OPENAI_API_KEY",
+  anthropic: "ANTHROPIC_API_KEY",
+};
+
+function isProviderConfigured(provider: AIProvider): boolean {
+  return Boolean(process.env[PROVIDER_KEY_ENV[provider]]);
+}
 
 // ── Provider factory ──────────────────────────────────────────────────────────
 
@@ -85,6 +108,7 @@ async function withRetry<T>(
   fn: () => Promise<T>,
   maxRetries: number,
   baseDelayMs: number,
+  onRetry?: (event: { attempt: number; maxRetries: number; delayMs: number; diagnostic: ErrorDiagnostic }) => void,
 ): Promise<T> {
   let lastErr: unknown;
 
@@ -101,6 +125,7 @@ async function withRetry<T>(
       if (!diagnosis.retryable || attempt === maxRetries) break;
 
       const delay = baseDelayMs * Math.pow(2, attempt); // exponential backoff
+      onRetry?.({ attempt: attempt + 1, maxRetries, delayMs: delay, diagnostic: diagnosis });
       await new Promise((r) => setTimeout(r, delay));
     }
   }
@@ -130,40 +155,31 @@ export class AIGateway {
       }
     }
 
-    // 2. Determine provider order based on availability and development priority
+    // 2. Determine provider order based on availability and priority
     const requestedProvider = req.provider ?? inferProviderFromModel(req.model);
-    
-    // Prioritize providers: Groq -> OpenRouter -> Google (Gemini) -> DeepSeek -> OpenAI -> Anthropic
-    const priorityList: AIProvider[] = ["groq", "openrouter", "google", "deepseek", "openai", "anthropic"];
-    
-    const activeProviders: AIProvider[] = [];
-    if (process.env.GROQ_API_KEY) activeProviders.push("groq");
-    if (process.env.OPENROUTER_API_KEY) activeProviders.push("openrouter");
-    if (process.env.GOOGLE_AI_API_KEY || process.env.GEMINI_API_KEY) activeProviders.push("google");
-    if (process.env.DEEPSEEK_API_KEY) activeProviders.push("deepseek");
-    if (process.env.OPENAI_API_KEY) activeProviders.push("openai");
-    if (process.env.ANTHROPIC_API_KEY) activeProviders.push("anthropic");
 
-    // Sort activeProviders based on priorityList
-    activeProviders.sort((a, b) => priorityList.indexOf(a) - priorityList.indexOf(b));
+    const activeProviders = FALLBACK_PRIORITY.filter(isProviderConfigured);
+    let providers = requestedProvider && isProviderConfigured(requestedProvider)
+      ? [requestedProvider, ...activeProviders.filter((p) => p !== requestedProvider)]
+      : activeProviders;
 
-    // Construct final list: requested provider first, then the rest
-    let providers: AIProvider[] = [];
-    if (requestedProvider && activeProviders.includes(requestedProvider)) {
-      providers = [requestedProvider, ...activeProviders.filter(p => p !== requestedProvider)];
-    } else if (requestedProvider) {
-      providers = [requestedProvider, ...activeProviders];
-    } else {
-      providers = activeProviders;
+    if (providers.length === 0 && isProviderConfigured(this.config.defaultProvider)) {
+      providers = [this.config.defaultProvider];
+      if (this.config.fallbackProvider && isProviderConfigured(this.config.fallbackProvider)) {
+        providers.push(this.config.fallbackProvider);
+      }
     }
 
-    // Fallback to config defaults if list is empty
+    providers = Array.from(new Set(providers));
+
     if (providers.length === 0) {
-      const primary = this.config.defaultProvider;
-      const fallback = this.config.fallbackProvider;
-      providers = fallback && fallback !== primary
-        ? [primary, fallback]
-        : [primary];
+      throw new AIGatewayError(
+        `No AI providers are configured. Set one of: ${Object.values(PROVIDER_KEY_ENV).join(", ")}`,
+        requestedProvider ?? this.config.defaultProvider,
+        undefined,
+        false,
+        "PROVIDER_NOT_CONFIGURED",
+      );
     }
 
     console.log(`[AIGateway] Determined provider search path: ${providers.join(" -> ")}`);
@@ -177,11 +193,34 @@ export class AIGateway {
       try {
         console.log(`[AIGateway] Trying provider ${providerName} (Attempt ${i + 1}/${providers.length})...`);
         const client = buildProvider(providerName);
+        req.onProviderSelected?.({
+          provider: providerName,
+          model: req.model,
+          attempt: i + 1,
+          totalProviders: providers.length,
+          providerOrder: providers,
+        });
 
         response = await withRetry(
-          () => client.complete(req),
+          async () => {
+            const candidate = await client.complete(req);
+            if (!candidate.text || !candidate.text.trim()) {
+              throw new AIGatewayError(
+                `${providerName} returned an empty response with no generated text.`,
+                providerName,
+                undefined,
+                false,
+                "MALFORMED_RESPONSE",
+              );
+            }
+            return candidate;
+          },
           this.config.maxRetries,
           this.config.retryBaseDelayMs,
+          (event) => req.onProviderRetry?.({
+            provider: providerName,
+            ...event,
+          }),
         );
 
         console.log(`[AIGateway] Provider ${providerName} completed successfully.`);
@@ -189,11 +228,12 @@ export class AIGateway {
       } catch (err: any) {
         lastError = err;
         const nextProviderName = providers[i + 1];
+        const diagnosis = diagnoseError(err);
         console.error(`[AIGateway] Provider ${providerName} failed: ${err instanceof Error ? err.message : String(err)}`);
         
         if (req.onFallback) {
           try {
-            req.onFallback(providerName, err, nextProviderName);
+            req.onFallback(providerName, err, nextProviderName, diagnosis);
           } catch (callbackErr) {
             console.error("[AIGateway] Failed to execute onFallback callback:", callbackErr);
           }
@@ -255,6 +295,7 @@ export class AIGateway {
         res.provider,
         undefined,
         false,
+        "MALFORMED_RESPONSE",
       );
     }
 
