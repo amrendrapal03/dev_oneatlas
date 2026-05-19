@@ -21,7 +21,10 @@ export type GeneratedFileType =
   | 'api-route'
   | 'component'
   | 'prisma-schema'
-  | 'config';
+  | 'config'
+  | 'validation'
+  | 'workflow'
+  | 'support';
 
 export interface GeneratedFile {
   filePath: string;

@@ -47,6 +47,14 @@ import {
   validationGenerator,
 } from './code/validation.generator';
 
+import {
+  supportGenerator,
+} from './code/support.generator';
+
+import {
+  workflowGenerator,
+} from './code/workflow.generator';
+
 export class GenerationEngine {
   async generate(
     understanding: AppUnderstanding,
@@ -86,6 +94,17 @@ export class GenerationEngine {
     }
 
     files.push(
+      ...supportGenerator.generate(),
+    );
+
+    files.push(
+      ...workflowGenerator.generate(
+        understanding,
+        entitySchemas,
+      ),
+    );
+
+    files.push(
       ...layoutGenerator.generate(
         routeConfig,
         understanding.appName,
@@ -98,26 +117,29 @@ export class GenerationEngine {
       fileType: 'prisma-schema',
     });
 
-    const { generatedOutputValidator } = await import('../validation/compiler/generated-output.validator');
-    const validation =
-      generatedOutputValidator.validateAndRepair({
-        appId: crypto.randomUUID(),
-        appName: understanding.appName,
-        prismaSchema,
-        files,
-        routeConfig,
-        entitySchemas,
-        generatedAt: new Date().toISOString(),
-      });
+    const appId = crypto.randomUUID();
+    const generatedAt = new Date().toISOString();
+    const { generatedOutputValidator } = await import(
+      '../validation/compiler/generated-output.validator'
+    );
+    const validation = generatedOutputValidator.validateAndRepair({
+      appId,
+      appName: understanding.appName,
+      prismaSchema,
+      files,
+      routeConfig,
+      entitySchemas,
+      generatedAt,
+    });
 
     return {
-      appId: crypto.randomUUID(),
+      appId,
       appName: understanding.appName,
       prismaSchema: validation.prismaSchema,
       files: validation.files,
       routeConfig,
       entitySchemas,
-      generatedAt: new Date().toISOString(),
+      generatedAt,
       validation: {
         valid: validation.valid,
         issues: validation.issues,
@@ -168,3 +190,11 @@ export {
 export {
   validationGenerator,
 } from './code/validation.generator';
+
+export {
+  supportGenerator,
+} from './code/support.generator';
+
+export {
+  workflowGenerator,
+} from './code/workflow.generator';

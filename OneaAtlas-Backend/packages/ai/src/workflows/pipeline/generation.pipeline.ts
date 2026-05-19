@@ -23,6 +23,8 @@ import {
   routeGenerator,
   layoutGenerator,
   validationGenerator,
+  supportGenerator,
+  workflowGenerator,
 } from '../../generators/index';
 import { generatedOutputValidator } from '../../validation/compiler/generated-output.validator';
 
@@ -79,6 +81,19 @@ const generateValidationFiles = (
 ): GeneratedFile[] => {
   return entities.map((entity) =>
     validationGenerator.generate(entity),
+  );
+};
+
+const generateSupportFiles = (): GeneratedFile[] => {
+  return supportGenerator.generate();
+};
+
+const generateWorkflowFiles = (
+  context: PipelineContext,
+): GeneratedFile[] => {
+  return workflowGenerator.generate(
+    context.understanding!,
+    context.entitySchemas!,
   );
 };
 
@@ -168,6 +183,36 @@ export const PIPELINE_STEPS: PipelineStep[] = [
     },
   },
   {
+    stage: 'support_generation',
+    name: 'Runtime Support Generation',
+    run: async (context) => {
+      const files = generateSupportFiles();
+
+      return {
+        ...context,
+        generatedFiles: [
+          ...(context.generatedFiles ?? []),
+          ...files,
+        ],
+      };
+    },
+  },
+  {
+    stage: 'workflow_generation',
+    name: 'Business Workflow Generation',
+    run: async (context) => {
+      const files = generateWorkflowFiles(context);
+
+      return {
+        ...context,
+        generatedFiles: [
+          ...(context.generatedFiles ?? []),
+          ...files,
+        ],
+      };
+    },
+  },
+  {
     stage: 'component_generation',
     name: 'Component Generation',
     run: async (context) => {
@@ -240,11 +285,21 @@ export const PIPELINE_STEPS: PipelineStep[] = [
           new Date().toISOString(),
       };
 
+      return {
+        ...context,
+        result,
+      };
+    },
+  },
+  {
+    stage: 'compile_validation',
+    name: 'Compile Validation and Repair',
+    run: async (context) => {
       const validation =
-        generatedOutputValidator.validateAndRepair(result);
+        generatedOutputValidator.validateAndRepair(context.result!);
 
-      const repairedResult: GenerationResult = {
-        ...result,
+      const result: GenerationResult = {
+        ...context.result!,
         prismaSchema: validation.prismaSchema,
         files: validation.files,
         validation: {
@@ -255,7 +310,11 @@ export const PIPELINE_STEPS: PipelineStep[] = [
 
       return {
         ...context,
-        result: repairedResult,
+        prismaSchema: validation.prismaSchema,
+        generatedFiles: validation.files.filter(
+          (file) => file.filePath !== 'prisma/schema.prisma',
+        ),
+        result,
       };
     },
   },

@@ -186,9 +186,12 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
             'prisma_schema_gen': { completed: 4, label: 'Database Schema' },
             'page_generation': { completed: 5, label: 'Next.js Pages' },
             'api_generation': { completed: 6, label: 'API Routes' },
-            'component_generation': { completed: 7, label: 'UI Components' },
-            'layout_generation': { completed: 8, label: 'Routing & Layout' },
+            'support_generation': { completed: 7, label: 'Runtime Support' },
+            'workflow_generation': { completed: 8, label: 'Business Workflows' },
+            'component_generation': { completed: 8, label: 'UI Components' },
+            'layout_generation': { completed: 9, label: 'Routing & Layout' },
             'packaging': { completed: 9, label: 'Final Packaging' },
+            'compile_validation': { completed: 9, label: 'Compile Validation' },
           };
 
           // 3. Execute each pipeline step sequentially and stream progress to the frontend

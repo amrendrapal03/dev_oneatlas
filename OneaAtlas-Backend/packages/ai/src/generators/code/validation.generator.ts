@@ -39,7 +39,7 @@ const mapZodType = (field: FieldSchema): string => {
     }
   }
 
-  if (field.prismaType === 'String') {
+  if (field.prismaType === 'String' && !field.enumValues?.length) {
     if (/email/i.test(field.name)) schema += '.email()';
     if (/url|website/i.test(field.name)) schema += '.url()';
     if (field.minLength) schema += `.min(${field.minLength})`;

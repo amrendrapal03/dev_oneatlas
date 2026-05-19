@@ -3,6 +3,15 @@ import type {
   GenerationResult,
 } from '../../shared/types/generation.types';
 import { prismaBuilder } from '../../generators/schema/prisma.builder';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 export interface CompileValidationIssue {
   stage: 'typescript' | 'prisma' | 'eslint' | 'imports' | 'jsx';
@@ -16,7 +25,24 @@ export interface CompileValidationResult {
   prismaSchema: string;
   issues: CompileValidationIssue[];
   valid: boolean;
+  materializedRoot?: string;
 }
+
+const findWorkspaceBin = (binary: string): string | null => {
+  const candidates = [
+    process.env[`ONEATLAS_${binary.toUpperCase()}_BIN`],
+    resolve(process.cwd(), '..', '..', 'node_modules', '.bin', `${binary}.CMD`),
+    resolve(process.cwd(), '..', '..', 'node_modules', '.bin', binary),
+    resolve(process.cwd(), '..', 'db', 'node_modules', '.bin', `${binary}.CMD`),
+    resolve(process.cwd(), '..', 'db', 'node_modules', '.bin', binary),
+    resolve(process.cwd(), 'packages', 'db', 'node_modules', '.bin', `${binary}.CMD`),
+    resolve(process.cwd(), 'packages', 'db', 'node_modules', '.bin', binary),
+    resolve(process.cwd(), 'node_modules', '.bin', `${binary}.CMD`),
+    resolve(process.cwd(), 'node_modules', '.bin', binary),
+  ].filter(Boolean) as string[];
+
+  return candidates.find((candidate) => existsSync(candidate)) ?? null;
+};
 
 const dedupeFiles = (
   files: GeneratedFile[],
@@ -112,6 +138,119 @@ const validateImports = (
   return issues;
 };
 
+const materializeFiles = (
+  files: GeneratedFile[],
+  prismaSchema: string,
+): string => {
+  const artifactRoot = resolve(process.cwd(), '.oneatlas-generated');
+  mkdirSync(artifactRoot, { recursive: true });
+  const root = mkdtempSync(join(artifactRoot, 'run-'));
+  const allFiles = [
+    ...files.filter((file) => file.filePath !== 'prisma/schema.prisma'),
+    {
+      filePath: 'prisma/schema.prisma',
+      fileType: 'prisma-schema' as const,
+      content: prismaSchema,
+    },
+  ];
+
+  for (const file of allFiles) {
+    const target = join(root, file.filePath);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, file.content);
+  }
+
+  return root;
+};
+
+const runMaterializedValidation = (
+  files: GeneratedFile[],
+  prismaSchema: string,
+): { issues: CompileValidationIssue[]; root?: string } => {
+  if (process.env.ONEATLAS_VALIDATE_GENERATED_PROJECT === 'false') {
+    return { issues: [] };
+  }
+
+  const issues: CompileValidationIssue[] = [];
+  let root: string | undefined;
+
+  try {
+    root = materializeFiles(files, prismaSchema);
+
+    const prismaBin = findWorkspaceBin('prisma');
+    if (prismaBin) {
+      try {
+        execFileSync(prismaBin, ['validate', '--schema=prisma/schema.prisma'], {
+          cwd: root,
+          stdio: 'pipe',
+          shell: process.platform === 'win32',
+          env: {
+            ...process.env,
+            DATABASE_URL:
+              process.env.DATABASE_URL ??
+              'postgresql://oneatlas:oneatlas@localhost:5432/oneatlas',
+          },
+        });
+      } catch (error) {
+        issues.push({
+          stage: 'prisma',
+          filePath: 'prisma/schema.prisma',
+          message: error instanceof Error ? error.message : 'Materialized Prisma validation failed.',
+          repaired: false,
+        });
+      }
+    } else {
+      issues.push({
+        stage: 'prisma',
+        filePath: 'prisma/schema.prisma',
+        message: 'Prisma CLI was not found; materialized Prisma validation skipped.',
+        repaired: false,
+      });
+    }
+
+    const tscBin = findWorkspaceBin('tsc');
+    if (tscBin) {
+      try {
+        execFileSync(tscBin, ['--noEmit', '--pretty', 'false'], {
+          cwd: root,
+          stdio: 'pipe',
+          shell: process.platform === 'win32',
+          env: {
+            ...process.env,
+            DATABASE_URL:
+              process.env.DATABASE_URL ??
+              'postgresql://oneatlas:oneatlas@localhost:5432/oneatlas',
+          },
+        });
+      } catch (error) {
+        issues.push({
+          stage: 'typescript',
+          message: error instanceof Error ? error.message : 'Materialized TypeScript validation failed.',
+          repaired: false,
+        });
+      }
+    } else {
+      issues.push({
+        stage: 'typescript',
+        message: 'TypeScript CLI was not found; materialized TypeScript validation skipped.',
+        repaired: false,
+      });
+    }
+  } catch (error) {
+    issues.push({
+      stage: 'typescript',
+      message: error instanceof Error ? error.message : 'Unable to materialize generated project.',
+      repaired: false,
+    });
+  } finally {
+    if (root && process.env.ONEATLAS_KEEP_GENERATED_VALIDATION_ARTIFACTS !== 'true') {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  return { issues, root };
+};
+
 export const validateAndRepairGeneratedOutput = (
   result: GenerationResult,
 ): CompileValidationResult => {
@@ -138,6 +277,11 @@ export const validateAndRepairGeneratedOutput = (
   }
 
   issues.push(...validateImports(repairedFiles));
+  const materializedValidation = runMaterializedValidation(
+    repairedFiles,
+    prismaSchema,
+  );
+  issues.push(...materializedValidation.issues);
 
   return {
     files: repairedFiles.map((file) =>
@@ -148,6 +292,7 @@ export const validateAndRepairGeneratedOutput = (
     prismaSchema,
     issues,
     valid: issues.every((issue) => issue.repaired),
+    materializedRoot: materializedValidation.root,
   };
 };
 

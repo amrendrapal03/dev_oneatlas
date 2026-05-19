@@ -141,7 +141,6 @@ export const generateLayouts = (
 ): GeneratedFile[] => {
   return [
     buildDashboardLayout(routeConfig, appName),
-    buildDashboardHome(routeConfig),
     buildSidebarComponent(),
   ];
 };

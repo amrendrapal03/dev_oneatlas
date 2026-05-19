@@ -51,3 +51,4 @@ export { retryService } from "./workflows/optimization/retry.service";
 export { runGenerationPipeline } from "./workflows";
 export type { AppUnderstanding } from "./shared/types/app-understanding.types";
 export type { GenerationResult } from "./shared/types/generation.types";
+export { generatedOutputValidator } from "./validation/compiler/generated-output.validator";

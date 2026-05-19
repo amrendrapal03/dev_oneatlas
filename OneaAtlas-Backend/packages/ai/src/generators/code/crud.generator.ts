@@ -42,18 +42,15 @@ const buildListRoute = (
     entityName: entity.name,
     content: `import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getTenantId } from '@/lib/tenant';
 import { ${entity.name}CreateSchema } from '@/lib/validations/${entity.nameSlug}';
-
-const getTenantId = (request: NextRequest): string => {
-  return request.headers.get('x-org-id') ?? request.headers.get('x-tenant-id') ?? 'default';
-};
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const page = Math.max(Number(searchParams.get('page') ?? '1'), 1);
   const limit = Math.min(Math.max(Number(searchParams.get('limit') ?? '20'), 1), 100);
   const search = searchParams.get('search')?.trim();
-  const tenantId = getTenantId(request);
+  const tenantId = await getTenantId(request);
 
   const where = {
     tenantId${buildSearchWhere(entity)}
@@ -86,7 +83,7 @@ export async function POST(request: NextRequest) {
     const data = await prisma.${delegate}.create({
       data: {
         ...validated,
-        tenantId: getTenantId(request),
+        tenantId: await getTenantId(request),
       },
     });
 
@@ -116,11 +113,8 @@ const buildDetailRoute = (
     entityName: entity.name,
     content: `import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getTenantId } from '@/lib/tenant';
 import { ${entity.name}UpdateSchema } from '@/lib/validations/${entity.nameSlug}';
-
-const getTenantId = (request: NextRequest): string => {
-  return request.headers.get('x-org-id') ?? request.headers.get('x-tenant-id') ?? 'default';
-};
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -131,7 +125,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
   const data = await prisma.${delegate}.findFirst({
     where: {
       id,
-      tenantId: getTenantId(request),
+      tenantId: await getTenantId(request),
     },
   });
 
@@ -145,7 +139,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 export async function PUT(request: NextRequest, context: RouteContext) {
   try {
     const { id } = await context.params;
-    const tenantId = getTenantId(request);
+    const tenantId = await getTenantId(request);
     const validated = ${entity.name}UpdateSchema.parse(await request.json());
 
     const existing = await prisma.${delegate}.findFirst({ where: { id, tenantId } });
@@ -172,7 +166,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
 export async function DELETE(request: NextRequest, context: RouteContext) {
   const { id } = await context.params;
-  const tenantId = getTenantId(request);
+  const tenantId = await getTenantId(request);
 
   const existing = await prisma.${delegate}.findFirst({ where: { id, tenantId } });
   if (!existing) {
@@ -195,10 +189,11 @@ const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
 };
 
-export const prisma = globalForPrisma.prisma ?? new PrismaClient();
+const prismaClient = globalForPrisma.prisma ?? new PrismaClient();
+export const prisma = prismaClient as any;
 
 if (process.env.NODE_ENV !== 'production') {
-  globalForPrisma.prisma = prisma;
+  globalForPrisma.prisma = prismaClient;
 }
 `,
 });

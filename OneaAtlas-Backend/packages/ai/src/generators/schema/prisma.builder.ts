@@ -1,6 +1,6 @@
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
 import type {
@@ -30,6 +30,22 @@ const buildFieldLine = (field: FieldSchema): string => {
   }
 
   return `  ${field.name} ${field.prismaType} ${attributes.join(' ')}`.trim();
+};
+
+const findPrismaBin = (): string | null => {
+  const candidates = [
+    process.env.ONEATLAS_PRISMA_BIN,
+    resolve(process.cwd(), '..', '..', 'node_modules', '.bin', 'prisma.CMD'),
+    resolve(process.cwd(), '..', '..', 'node_modules', '.bin', 'prisma'),
+    resolve(process.cwd(), '..', 'db', 'node_modules', '.bin', 'prisma.CMD'),
+    resolve(process.cwd(), '..', 'db', 'node_modules', '.bin', 'prisma'),
+    resolve(process.cwd(), 'packages', 'db', 'node_modules', '.bin', 'prisma.CMD'),
+    resolve(process.cwd(), 'packages', 'db', 'node_modules', '.bin', 'prisma'),
+    resolve(process.cwd(), 'node_modules', '.bin', 'prisma.CMD'),
+    resolve(process.cwd(), 'node_modules', '.bin', 'prisma'),
+  ].filter(Boolean) as string[];
+
+  return candidates.find((candidate) => existsSync(candidate)) ?? null;
 };
 
 const buildScalarForeignKeyLine = (
@@ -115,20 +131,6 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
-
-/*
-Sample Contact model:
-
-model Contact {
-  id        String   @id @default(cuid())
-  email     String   @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([tenantId])
-  @@map("contacts")
-}
-*/
 `.trim();
 
   const models = entities.map(buildModelBlock).join('\n\n');
@@ -164,12 +166,24 @@ export const validatePrismaSchema = (
     const schemaPath = join(tempDir, 'schema.prisma');
     writeFileSync(schemaPath, content);
 
-    execSync(
-      `npx prisma validate --schema="${schemaPath}"`,
-      {
-        stdio: 'pipe',
+    const prismaBin = findPrismaBin();
+    if (!prismaBin) {
+      return {
+        valid: false,
+        error: 'Prisma CLI was not found.',
+      };
+    }
+
+    execFileSync(prismaBin, ['validate', `--schema=${schemaPath}`], {
+      stdio: 'pipe',
+      shell: process.platform === 'win32',
+      env: {
+        ...process.env,
+        DATABASE_URL:
+          process.env.DATABASE_URL ??
+          'postgresql://oneatlas:oneatlas@localhost:5432/oneatlas',
       },
-    );
+    });
 
     return { valid: true };
   } catch (error: unknown) {

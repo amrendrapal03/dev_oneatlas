@@ -11,8 +11,11 @@ export type PipelineStage =
   | 'prisma_schema_gen'
   | 'page_generation'
   | 'api_generation'
+  | 'support_generation'
+  | 'workflow_generation'
   | 'component_generation'
   | 'layout_generation'
+  | 'compile_validation'
   | 'packaging'
   | 'deployment_handoff'
   | 'completed'
@@ -60,8 +63,11 @@ export const PIPELINE_STAGES: PipelineStage[] = [
   'prisma_schema_gen',
   'page_generation',
   'api_generation',
+  'support_generation',
+  'workflow_generation',
   'component_generation',
   'layout_generation',
+  'compile_validation',
   'packaging',
   'deployment_handoff',
   'completed',
@@ -76,4 +82,4 @@ export const createInitialStages = (): StageResult[] => {
     }),
   );
 };
-
+
