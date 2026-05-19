@@ -3,7 +3,7 @@
  * GET /api/v1/ai/health
  */
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 
 import { NextResponse } from "next/server";
 

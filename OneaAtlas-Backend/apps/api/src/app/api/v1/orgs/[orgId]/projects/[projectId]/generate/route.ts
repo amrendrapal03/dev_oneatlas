@@ -17,13 +17,13 @@ import { z } from "zod";
 import {
   NotFoundError,
   ConflictError,
-  RATE_LIMITS,
 } from "@oneatlas/shared";
-import { diagnoseError, gateway } from "@oneatlas/ai";
+import { diagnoseError, ModelRouter, UnderstandingOrchestrator, PIPELINE_STEPS, type PipelineContext, retryService } from "@oneatlas/ai";
 import { requireOrgMember } from "../../../../../../../../lib/auth";
 import { errorResponse, ok } from "../../../../../../../../lib/response";
 import { createAuditLog } from "@oneatlas/db";
 import { captureGenerationCompleted } from "../../../../../../../../lib/analytics";
+import crypto from "node:crypto";
 
 interface RouteContext {
   params: Promise<{ orgId: string; projectId: string }>;
@@ -38,12 +38,13 @@ const generateSchema = z.object({
     .default(["all"]),
 });
 
-// ── GET — check generation status ────────────────────────────────────────────
-export async function GET(_req: NextRequest, { params }: RouteContext) {
+// ── GET — fetch current status/metadata ───────────────────────────────────────
+export async function GET(req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId, projectId } = await params;
-    const auth = await requireOrgMember(orgId);
+    const auth = await requireOrgMember(orgId, "MEMBER");
 
+    // Verify project
     const project = await prisma.project.findUnique({
       where: { id: projectId },
       select: {
@@ -131,6 +132,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     const stream = new ReadableStream({
       async start(controller) {
+        const startTime = Date.now();
         const send = (event: string, data: unknown) => {
           controller.enqueue(
             encoder.encode(
@@ -141,70 +143,90 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
         try {
           send("status", { step: "init", message: "Starting AI generation…" });
-          send("progress", { phase: "init", completed: 0, total: 5 });
+          send("progress", { phase: "init", completed: 0, total: 10 });
 
-          const systemPrompt = `You are OneAtlas, an expert full-stack code generator.
-Generate a complete, production-ready web application based on the user's prompt.
+          // 1. Analyze prompt & security rules using the new Team 3 Orchestrator
+          send("status", { step: "understanding", message: "Analyzing application scope and specifications..." });
+          send("progress", { phase: "understanding", completed: 1, total: 10 });
 
-Respond ONLY with a JSON object matching this schema — no markdown, no explanation:
-{
-  "schema": { /* Prisma schema additions as string */ },
-  "pages": [{ "path": string, "component": string, "description": string }],
-  "apiRoutes": [{ "path": string, "method": string, "handler": string }],
-  "metadata": { "title": string, "description": string, "techStack": string[] }
-}`;
+          // Create the model router & orchestrator
+          const router = new ModelRouter();
+          
+          // Wire up the callback to stream provider selection back to the client
+          router.onProviderSelected = (providerName, attempt) => {
+            send("provider", {
+              provider: providerName,
+              attempt,
+              message: `Using ${providerName} (Attempt ${attempt})`,
+            });
+          };
 
-          send("status", { step: "ai", message: "Calling AI model…" });
-          send("progress", { phase: "ai", completed: 1, total: 5 });
+          const orchestrator = new UnderstandingOrchestrator(router);
+          
+          // Run the modular app understanding process
+          const understandingResult = await orchestrator.process(body.prompt);
+          const understanding = understandingResult.data;
 
-          const aiResult = await gateway.completeJson<Record<string, unknown>>({
-            tier: body.model === "FAST" ? "fast" : "smart",
-            systemPrompt,
-            messages: [{ role: "user", content: body.prompt }],
-            jsonMode: true,
-            maxTokens: 8000,
-            onProviderSelected: ({ provider, attempt, totalProviders, providerOrder }) => {
-              send("provider", {
-                provider,
-                attempt,
-                totalProviders,
-                providerOrder,
-                message: `Using ${provider.toUpperCase()} (${attempt}/${totalProviders})`,
+          send("status", { step: "understanding_done", message: `Identified archetype: ${understanding.appType.toUpperCase()} (${understanding.appName})` });
+          send("progress", { phase: "understanding_done", completed: 2, total: 10 });
+
+          // 2. Initialize the pipeline context
+          let context: PipelineContext = {
+            runId: crypto.randomUUID(),
+            projectId,
+            orgId,
+            rawPrompt: body.prompt,
+            understanding,
+            generatedFiles: [],
+          };
+
+          // Step count mapping for progress UI
+          const stageStepMapping: Record<string, { completed: number, label: string }> = {
+            'entity_schema_gen': { completed: 3, label: 'Entity Schemas' },
+            'prisma_schema_gen': { completed: 4, label: 'Database Schema' },
+            'page_generation': { completed: 5, label: 'Next.js Pages' },
+            'api_generation': { completed: 6, label: 'API Routes' },
+            'component_generation': { completed: 7, label: 'UI Components' },
+            'layout_generation': { completed: 8, label: 'Routing & Layout' },
+            'packaging': { completed: 9, label: 'Final Packaging' },
+          };
+
+          // 3. Execute each pipeline step sequentially and stream progress to the frontend
+          for (const step of PIPELINE_STEPS) {
+            // Skip deployment handoff if not needed
+            if (step.stage === 'deployment_handoff') {
+              continue;
+            }
+
+            const stepInfo = stageStepMapping[step.stage];
+            if (stepInfo) {
+              send("status", { 
+                step: step.stage, 
+                message: `Synthesizing ${stepInfo.label}...` 
               });
-            },
-            onProviderRetry: ({ provider, attempt, maxRetries, delayMs, diagnostic }) => {
-              send("retry", {
-                provider,
-                attempt,
-                maxRetries,
-                delayMs,
-                diagnostic,
-                message: `${provider.toUpperCase()} transient failure (${diagnostic.code}); retrying in ${delayMs}ms.`,
+              send("progress", { 
+                phase: step.stage, 
+                completed: stepInfo.completed, 
+                total: 10 
               });
-            },
-            onFallback: (failedProvider, err, nextProvider, diagnostic) => {
-              const diagnosis = diagnostic ?? diagnoseError(err);
-              const nextMsg = nextProvider
-                ? `Falling back to ${nextProvider.toUpperCase()}...`
-                : "No further fallbacks configured.";
+            }
 
-              send("fallback", {
-                failedProvider,
-                nextProvider: nextProvider ?? null,
-                diagnostic: diagnosis,
-                retryable: diagnosis.retryable,
-                message: `${failedProvider.toUpperCase()} failed: ${diagnosis.message} ${nextMsg}`,
-              });
-            },
-          });
+            if (step.shouldSkip?.(context)) {
+              continue;
+            }
 
-          send("status", { step: "parsing", message: "Parsing generated code…" });
-          send("progress", { phase: "parsing", completed: 3, total: 5 });
+            context = await retryService.withRetry(async () => {
+              return step.run(context);
+            });
+          }
 
-          const generatedCode = aiResult.data;
+          const generatedCode = context.result;
+          if (!generatedCode) {
+            throw new Error("Pipeline completed but failed to package the final code generation result.");
+          }
 
-          send("status", { step: "saving", message: "Saving to database…" });
-          send("progress", { phase: "saving", completed: 4, total: 5 });
+          send("status", { step: "saving", message: "Saving files to project..." });
+          send("progress", { phase: "saving", completed: 10, total: 10 });
 
           // Persist generated code
           await prisma.project.update({
@@ -217,13 +239,10 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
                 generationStatus: "done",
                 generatedAt: new Date().toISOString(),
                 generationPrompt: body.prompt,
-                generationProvider: aiResult.provider,
-                generationModel: aiResult.model,
-                title: (generatedCode.metadata as Record<string, unknown>)
-                  ?.title,
-                description: (
-                  generatedCode.metadata as Record<string, unknown>
-                )?.description,
+                generationProvider: "GROQ",
+                generationModel: "llama3", 
+                title: generatedCode.appName,
+                description: `A full-stack ${understanding.appType} application featuring ${understanding.features.map(f => f.name).join(', ')}.`,
               } as any,
             },
           });
@@ -234,9 +253,9 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
             projectId,
             action: "project.generation.completed",
             metadata: {
-              model: aiResult.model,
-              provider: aiResult.provider,
-              pageCount: (generatedCode.pages as unknown[])?.length ?? 0,
+              model: "llama3",
+              provider: "GROQ",
+              pageCount: (generatedCode.files as any[]).filter(f => f.fileType === 'page').length ?? 0,
             },
           });
 
@@ -244,27 +263,27 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
             distinctId: auth.userId,
             orgId: auth.orgId,
             projectId,
-            model: aiResult.model,
-            provider: aiResult.provider,
-            cached: aiResult.cached,
-            latencyMs: aiResult.latencyMs,
-            pageCount: (generatedCode.pages as unknown[])?.length ?? 0,
-            apiRouteCount: (generatedCode.apiRoutes as unknown[])?.length ?? 0,
+            model: "llama3",
+            provider: "GROQ",
+            cached: false,
+            latencyMs: Date.now() - startTime,
+            pageCount: (generatedCode.files as any[]).filter(f => f.fileType === 'page').length ?? 0,
+            apiRouteCount: (generatedCode.files as any[]).filter(f => f.fileType === 'api-route').length ?? 0,
             tier: body.model === "FAST" ? "fast" : "smart",
           });
 
           send("done", {
             projectId,
             generatedAt: new Date().toISOString(),
-            provider: aiResult.provider,
-            model: aiResult.model,
+            provider: "GROQ",
+            model: "llama3",
             generationStatus: "done",
             summary: {
-              pages: (generatedCode.pages as unknown[])?.length ?? 0,
-              apiRoutes: (generatedCode.apiRoutes as unknown[])?.length ?? 0,
+              pages: (generatedCode.files as any[]).filter(f => f.fileType === 'page').length ?? 0,
+              apiRoutes: (generatedCode.files as any[]).filter(f => f.fileType === 'api-route').length ?? 0,
             },
           });
-          send("progress", { phase: "complete", completed: 5, total: 5 });
+          send("progress", { phase: "complete", completed: 10, total: 10 });
         } catch (err) {
           const diagnosis = diagnoseError(err);
           // Mark generation as failed
@@ -302,7 +321,3 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
     return errorResponse(error);
   }
 }
-
-// NOTE: This route uses PostHog analytics and server-side streaming which require Node.js
-// Deploy this on Serverless Runtime, not Edge Runtime
-

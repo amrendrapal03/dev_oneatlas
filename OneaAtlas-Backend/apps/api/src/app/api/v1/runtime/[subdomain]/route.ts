@@ -14,7 +14,7 @@
 // (env var values, secrets) is never included. The org/project must be ACTIVE.
 // =============================================================================
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 
 import { NextRequest, NextResponse } from "next/server";
 import {
