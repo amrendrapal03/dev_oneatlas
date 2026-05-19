@@ -9,7 +9,7 @@
 
 // ── Provider identifiers ──────────────────────────────────────────────────────
 
-export type AIProvider = "anthropic" | "openai" | "google" | "deepseek";
+export type AIProvider = "anthropic" | "openai" | "google" | "deepseek" | "groq" | "openrouter";
 
 // ── Tier determines which model to pick ──────────────────────────────────────
 
@@ -65,6 +65,10 @@ export interface CompletionRequest {
    * Cache TTL in seconds. Default: 3600 (1 hr).
    */
   cacheTtl?: number;
+  /**
+   * Optional callback triggered when a provider fails and is falling back.
+   */
+  onFallback?: (provider: AIProvider, error: any, nextProvider?: AIProvider) => void;
 }
 
 // ── Completion response ───────────────────────────────────────────────────────
@@ -133,7 +137,89 @@ export interface AIProviderClient {
 
 // ── Error types ───────────────────────────────────────────────────────────────
 
+export type DiagnosticCode =
+  | "INVALID_API_KEY"
+  | "INSUFFICIENT_BALANCE"
+  | "RATE_LIMITING"
+  | "TIMEOUT"
+  | "PROVIDER_UNAVAILABLE"
+  | "UNKNOWN_ERROR";
+
+export function diagnoseError(err: any): { code: DiagnosticCode; message: string; retryable: boolean } {
+  const msg = (err instanceof Error ? err.message : String(err)) || "";
+  const lowerMsg = msg.toLowerCase();
+  
+  let code: DiagnosticCode = "UNKNOWN_ERROR";
+  let displayMessage = msg;
+  let retryable = false;
+
+  // 1. Timeout
+  if (lowerMsg.includes("timeout") || lowerMsg.includes("timed out") || lowerMsg.includes("abort")) {
+    code = "TIMEOUT";
+    displayMessage = "Request timed out. The provider took too long to respond.";
+    retryable = true;
+  }
+  // 2. Insufficient Balance
+  else if (
+    err?.statusCode === 402 ||
+    lowerMsg.includes("insufficient balance") ||
+    lowerMsg.includes("insufficient_balance") ||
+    lowerMsg.includes("quota") ||
+    lowerMsg.includes("billing") ||
+    lowerMsg.includes("credit") ||
+    lowerMsg.includes("balance") ||
+    lowerMsg.includes("402")
+  ) {
+    code = "INSUFFICIENT_BALANCE";
+    displayMessage = "Insufficient balance or quota exceeded on the AI provider account.";
+    retryable = false;
+  }
+  // 3. Invalid API Key
+  else if (
+    err?.statusCode === 401 ||
+    lowerMsg.includes("invalid api key") ||
+    lowerMsg.includes("api_key") ||
+    lowerMsg.includes("unauthorized") ||
+    lowerMsg.includes("auth") ||
+    lowerMsg.includes("invalid key")
+  ) {
+    code = "INVALID_API_KEY";
+    displayMessage = "Invalid API key or unauthorized request. Please check key configuration.";
+    retryable = false;
+  }
+  // 4. Rate Limiting
+  else if (
+    err?.statusCode === 429 ||
+    lowerMsg.includes("rate limit") ||
+    lowerMsg.includes("too many requests") ||
+    lowerMsg.includes("throttled")
+  ) {
+    code = "RATE_LIMITING";
+    displayMessage = "AI provider rate limit reached. Throttling request.";
+    retryable = true;
+  }
+  // 5. Provider Unavailable
+  else if (
+    (err?.statusCode && err.statusCode >= 500) ||
+    lowerMsg.includes("unavailable") ||
+    lowerMsg.includes("bad gateway") ||
+    lowerMsg.includes("gateway timeout") ||
+    lowerMsg.includes("service unavailable") ||
+    lowerMsg.includes("connection") ||
+    lowerMsg.includes("fetch failed")
+  ) {
+    code = "PROVIDER_UNAVAILABLE";
+    displayMessage = "AI provider is currently unavailable or returned a server error.";
+    retryable = true;
+  }
+
+  return { code, message: displayMessage, retryable };
+}
+
 export class AIGatewayError extends Error {
+  public readonly diagnosticCode: DiagnosticCode;
+  public readonly displayMessage: string;
+
   constructor(
     message: string,
     public readonly provider: AIProvider,
@@ -142,5 +228,10 @@ export class AIGatewayError extends Error {
   ) {
     super(message);
     this.name = "AIGatewayError";
+    
+    // Classify the error using diagnoseError
+    const diagnosis = diagnoseError(this);
+    this.diagnosticCode = diagnosis.code;
+    this.displayMessage = diagnosis.message;
   }
 }

@@ -24,8 +24,8 @@ export class GoogleProvider implements AIProviderClient {
   private readonly apiKey: string;
 
   constructor(apiKey?: string) {
-    const key = apiKey ?? process.env.GOOGLE_AI_API_KEY;
-    if (!key) throw new Error("GOOGLE_AI_API_KEY is not configured");
+    const key = apiKey ?? process.env.GOOGLE_AI_API_KEY ?? process.env.GEMINI_API_KEY;
+    if (!key) throw new Error("GOOGLE_AI_API_KEY or GEMINI_API_KEY is not configured");
     this.apiKey = key;
   }
 

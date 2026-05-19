@@ -161,6 +161,33 @@ Respond ONLY with a JSON object matching this schema — no markdown, no explana
             messages: [{ role: "user", content: body.prompt }],
             jsonMode: true,
             maxTokens: 8000,
+            onFallback: (failedProvider, err, nextProvider) => {
+              const errMsg = err instanceof Error ? err.message : String(err);
+              let displayReason = "Error occurred";
+              
+              if (errMsg.includes("402") || errMsg.toLowerCase().includes("balance") || errMsg.toLowerCase().includes("quota")) {
+                displayReason = "Insufficient Balance (Error 402)";
+              } else if (errMsg.includes("401") || errMsg.toLowerCase().includes("key") || errMsg.toLowerCase().includes("unauthorized")) {
+                displayReason = "Invalid API Key (Error 401)";
+              } else if (errMsg.includes("429") || errMsg.toLowerCase().includes("rate")) {
+                displayReason = "Rate Limit Reached (Error 429)";
+              } else if (errMsg.toLowerCase().includes("timeout") || errMsg.toLowerCase().includes("timed out")) {
+                displayReason = "Request Timeout";
+              } else if (errMsg.includes("500") || errMsg.includes("502") || errMsg.includes("503") || errMsg.includes("504")) {
+                displayReason = "Provider Server Error";
+              } else {
+                displayReason = "Connection Failure";
+              }
+
+              const nextMsg = nextProvider 
+                ? `Falling back to ${nextProvider.toUpperCase()}…` 
+                : "No further fallbacks configured.";
+              
+              send("status", { 
+                step: "ai_fallback", 
+                message: `${failedProvider.toUpperCase()} failed due to ${displayReason}. ${nextMsg}` 
+              });
+            }
           });
 
           send("status", { step: "parsing", message: "Parsing generated code…" });

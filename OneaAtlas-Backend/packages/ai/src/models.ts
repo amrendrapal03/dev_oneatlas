@@ -28,6 +28,14 @@ const MODEL_REGISTRY: Record<AIProvider, Record<ModelTier, string>> = {
     fast:  "deepseek-chat",
     smart: "deepseek-reasoner",
   },
+  groq: {
+    fast:  "llama-3.1-8b-instant",
+    smart: "llama-3.3-70b-versatile",
+  },
+  openrouter: {
+    fast:  "google/gemma-2-9b-it:free",
+    smart: "google/gemma-2-9b-it:free",
+  },
 };
 
 // ── Cost table (USD per 1M tokens) ───────────────────────────────────────────
@@ -51,6 +59,11 @@ const COST_TABLE: Record<string, ModelCost> = {
   // DeepSeek
   "deepseek-chat":               { inputPer1M: 0.14,   outputPer1M: 0.28  },
   "deepseek-reasoner":           { inputPer1M: 0.55,   outputPer1M: 2.19  },
+  // Groq
+  "llama-3.1-8b-instant":        { inputPer1M: 0.05,   outputPer1M: 0.08  },
+  "llama-3.3-70b-versatile":     { inputPer1M: 0.59,   outputPer1M: 0.79  },
+  // OpenRouter
+  "google/gemma-2-9b-it:free":   { inputPer1M: 0.00,   outputPer1M: 0.00  },
 };
 
 // ── Public helpers ────────────────────────────────────────────────────────────

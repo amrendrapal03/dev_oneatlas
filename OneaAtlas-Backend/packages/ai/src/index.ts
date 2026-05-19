@@ -36,3 +36,5 @@ export { AnthropicProvider } from "./providers/anthropic";
 export { OpenAIProvider }    from "./providers/openai";
 export { GoogleProvider }    from "./providers/google";
 export { DeepSeekProvider }  from "./providers/deepseek";
+export { GroqProvider }      from "./providers/groq";
+export { OpenRouterProvider } from "./providers/openrouter";
