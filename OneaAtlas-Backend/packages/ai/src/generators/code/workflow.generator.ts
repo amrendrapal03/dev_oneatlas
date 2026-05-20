@@ -136,7 +136,7 @@ export default function DashboardHomePage() {
             >
               <span className="font-medium">{action}</span>
               <span className="text-xs text-muted-foreground mt-1">
-                Execute ${action.toLowerCase()} workflow
+                Execute workflow
               </span>
             </Button>
           ))}
