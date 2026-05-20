@@ -4,10 +4,21 @@ import * as path from 'node:path';
 import { spawn } from 'node:child_process';
 import * as http from 'node:http';
 import * as net from 'node:net';
+import {
+  getGoldenTemplateFiles,
+  isLockedGeneratedPath,
+  sanitizeGeneratedFile,
+  safeFallbackForFile,
+  previewValidator,
+  safeComponentRegistry,
+  type GeneratedFile as AIGeneratedFile,
+  type GeneratedFileType,
+} from '@oneatlas/ai';
 
 interface GeneratedFile {
   filePath: string;
   content: string;
+  fileType?: GeneratedFileType;
 }
 
 interface MaterializeResult {
@@ -23,8 +34,16 @@ const guaranteedComponents: Record<string, string> = {
   'components/ui/card.tsx': `import * as React from 'react';
 import { cn } from '@/lib/utils';
 
-export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('rounded-lg border bg-white text-slate-950 shadow-sm', className)} {...props} />;
+export function Card({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cn('rounded-xl border bg-card text-card-foreground shadow-sm', className)}
+      {...props}
+    />
+  );
 }
 
 export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
@@ -32,11 +51,11 @@ export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDiv
 }
 
 export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {
-  return <h3 className={cn('text-2xl font-semibold leading-none tracking-tight', className)} {...props} />;
+  return <h3 className={cn('text-base font-semibold leading-none tracking-tight', className)} {...props} />;
 }
 
 export function CardDescription({ className, ...props }: React.HTMLAttributes<HTMLParagraphElement>) {
-  return <p className={cn('text-sm text-slate-500', className)} {...props} />;
+  return <p className={cn('text-sm text-muted-foreground', className)} {...props} />;
 }
 
 export function CardContent({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
@@ -47,23 +66,172 @@ export function CardFooter({ className, ...props }: React.HTMLAttributes<HTMLDiv
   return <div className={cn('flex items-center p-6 pt-0', className)} {...props} />;
 }
 `,
-  'components/ui/popover.tsx': `import * as React from 'react';
+  'components/ui/badge.tsx': `import * as React from 'react';
+import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
-export function Popover({ children }: { children: React.ReactNode }) {
-  return <div className="relative inline-block">{children}</div>;
-}
+const badgeVariants = cva(
+  'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors',
+  {
+    variants: {
+      variant: {
+        default: 'border-transparent bg-primary text-primary-foreground',
+        secondary: 'border-transparent bg-secondary text-secondary-foreground',
+        outline: 'text-foreground',
+        success: 'border-transparent bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+        warning: 'border-transparent bg-amber-500/15 text-amber-700 dark:text-amber-300',
+      },
+    },
+    defaultVariants: {
+      variant: 'default',
+    },
+  },
+);
 
-export function PopoverTrigger({ children, asChild, ...props }: any) {
-  return <button className="inline-flex items-center" {...props}>{children}</button>;
+export function Badge({
+  className,
+  variant,
+  ...props
+}: React.HTMLAttributes<HTMLSpanElement> & VariantProps<typeof badgeVariants>) {
+  return <span className={cn(badgeVariants({ variant }), className)} {...props} />;
 }
+`,
+  'components/ui/separator.tsx': `import * as React from 'react';
+import { cn } from '@/lib/utils';
 
-export function PopoverContent({ children, className, align = 'center', sideOffset = 4, ...props }: any) {
+export function Separator({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn('h-px w-full bg-border', className)} {...props} />;
+}
+`,
+  'components/ui/skeleton.tsx': `import * as React from 'react';
+import { cn } from '@/lib/utils';
+
+export function Skeleton({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn('animate-pulse rounded-md bg-muted', className)} {...props} />;
+}
+`,
+  'components/ui/avatar.tsx': `import * as React from 'react';
+import { cn } from '@/lib/utils';
+
+export function Avatar({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        'absolute z-50 min-w-[8rem] overflow-hidden rounded-md border bg-white p-4 text-slate-950 shadow-md outline-none mt-2',
-        className
+        'relative flex h-9 w-9 shrink-0 overflow-hidden rounded-full border bg-muted text-muted-foreground',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export function AvatarFallback({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cn('flex h-full w-full items-center justify-center text-xs font-medium', className)}
+      {...props}
+    />
+  );
+}
+`,
+  'components/ui/popover.tsx': `'use client';
+
+import * as React from 'react';
+import { cn } from '@/lib/utils';
+
+type PopoverContextValue = {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+};
+
+const PopoverContext = React.createContext<PopoverContextValue | null>(null);
+
+export function Popover({
+  children,
+  defaultOpen = false,
+}: {
+  children: React.ReactNode;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = React.useState(defaultOpen);
+  return (
+    <PopoverContext.Provider value={{ open, setOpen }}>
+      <div className="relative inline-flex">{children}</div>
+    </PopoverContext.Provider>
+  );
+}
+
+export function PopoverTrigger({
+  children,
+  asChild,
+}: {
+  children: React.ReactNode;
+  asChild?: boolean;
+}) {
+  const ctx = React.useContext(PopoverContext);
+  if (!ctx) return <>{children}</>;
+  const onClick = () => ctx.setOpen(!ctx.open);
+
+  if (asChild && React.isValidElement(children)) {
+    return React.cloneElement(children as any, { onClick });
+  }
+
+  return (
+    <button type="button" onClick={onClick} className="inline-flex">
+      {children}
+    </button>
+  );
+}
+
+export function PopoverContent({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const ctx = React.useContext(PopoverContext);
+  if (!ctx?.open) return null;
+
+  return (
+    <div
+      className={cn(
+        'absolute left-0 top-full z-50 mt-2 w-72 rounded-xl border bg-popover p-2 text-popover-foreground shadow-md',
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+`,
+  'components/ui/command.tsx': `'use client';
+
+import * as React from 'react';
+import { cn } from '@/lib/utils';
+
+export function Command({
+  children,
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cn(
+        'flex w-full flex-col overflow-hidden rounded-lg bg-background text-foreground',
+        className,
       )}
       {...props}
     >
@@ -71,48 +239,77 @@ export function PopoverContent({ children, className, align = 'center', sideOffs
     </div>
   );
 }
-`,
-  'components/ui/command.tsx': `import * as React from 'react';
-import { cn } from '@/lib/utils';
 
-export function Command({ children, className, ...props }: any) {
-  return <div className={cn('flex h-full w-full flex-col overflow-hidden rounded-md bg-white text-slate-950', className)} {...props}>{children}</div>;
-}
-
-export function CommandInput({ className, placeholder, ...props }: any) {
+export function CommandInput({
+  className,
+  ...props
+}: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <div className="flex items-center border-b px-3">
       <input
-        className={cn('flex h-11 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-slate-500 disabled:cursor-not-allowed disabled:opacity-50', className)}
-        placeholder={placeholder}
+        className={cn(
+          'flex h-10 w-full bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground',
+          className,
+        )}
         {...props}
       />
     </div>
   );
 }
 
-export function CommandList({ children, className, ...props }: any) {
-  return <div className={cn('max-h-[300px] overflow-y-auto overflow-x-hidden', className)} {...props}>{children}</div>;
-}
-
-export function CommandEmpty({ children, ...props }: any) {
-  return <div className="py-6 text-center text-sm" {...props}>{children ?? 'No results found.'}</div>;
-}
-
-export function CommandGroup({ children, heading, className, ...props }: any) {
+export function CommandList({
+  children,
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cn('overflow-hidden p-1 text-slate-950', className)} {...props}>
-      {heading && <div className="px-2 py-1.5 text-xs font-medium text-slate-500">{heading}</div>}
+    <div
+      className={cn('max-h-[260px] overflow-y-auto p-1', className)}
+      {...props}
+    >
       {children}
     </div>
   );
 }
 
-export function CommandItem({ children, className, ...props }: any) {
+export function CommandEmpty({
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className="py-6 text-center text-sm text-muted-foreground" {...props}>
+      {children ?? 'No results found.'}
+    </div>
+  );
+}
+
+export function CommandGroup({
+  children,
+  heading,
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & { heading?: string }) {
+  return (
+    <div className={cn('overflow-hidden', className)} {...props}>
+      {heading ? (
+        <div className="px-2 py-2 text-xs font-medium text-muted-foreground">
+          {heading}
+        </div>
+      ) : null}
+      <div className="p-1">{children}</div>
+    </div>
+  );
+}
+
+export function CommandItem({
+  children,
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        'relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-slate-100 data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        'flex cursor-default select-none items-center rounded-md px-2 py-2 text-sm outline-none hover:bg-muted',
         className
       )}
       {...props}
@@ -121,23 +318,66 @@ export function CommandItem({ children, className, ...props }: any) {
     </div>
   );
 }
-
-export function CommandDialog({ children, ...props }: any) {
-  return <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center"><div className="w-full max-w-lg border bg-white p-6 shadow-lg duration-200 sm:rounded-lg" {...props}>{children}</div></div>;
-}
 `,
   'components/ui/button.tsx': `import * as React from 'react';
 import { cn } from '@/lib/utils';
 
+type ButtonVariant = 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
+
+const variantClasses: Record<ButtonVariant, string> = {
+  default:
+    'bg-primary text-primary-foreground shadow-sm hover:bg-primary/90',
+  secondary:
+    'bg-secondary text-secondary-foreground hover:bg-secondary/80',
+  outline:
+    'border bg-background hover:bg-muted',
+  ghost:
+    'hover:bg-muted',
+  destructive:
+    'bg-destructive text-destructive-foreground hover:bg-destructive/90',
+};
+
+const sizeClasses: Record<ButtonSize, string> = {
+  sm: 'h-9 px-3 text-sm',
+  md: 'h-10 px-4 text-sm',
+  lg: 'h-11 px-6 text-base',
+  icon: 'h-10 w-10',
+};
+
 export function Button({
   className,
+  variant = 'default',
+  size = 'md',
+  asChild = false,
+  type,
+  children,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'type'> & {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  asChild?: boolean;
+  type?: 'button' | 'submit' | 'reset';
+  children?: React.ReactNode;
+}) {
+  const classes = cn(
+    'inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50',
+    variantClasses[variant],
+    sizeClasses[size],
+    className,
+  );
+
+  if (asChild && React.isValidElement(children)) {
+    return React.cloneElement(children as any, {
+      ...props,
+      className: cn(classes, (children as any).props?.className),
+    });
+  }
+
   return (
-    <button
-      className={cn('inline-flex items-center justify-center rounded-md bg-black px-4 py-2 text-sm font-medium text-white hover:bg-black/90 disabled:opacity-50', className)}
-      {...props}
-    />
+    <button className={classes} type={type ?? 'button'} {...props}>
+      {children}
+    </button>
   );
 }
 `,
@@ -145,30 +385,64 @@ export function Button({
 import { cn } from '@/lib/utils';
 
 export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cn('w-full rounded-md border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black/20', className)} {...props} />;
+  return (
+    <input
+      className={cn(
+        'h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/30',
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 `,
   'components/ui/textarea.tsx': `import * as React from 'react';
 import { cn } from '@/lib/utils';
 
 export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cn('w-full rounded-md border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black/20', className)} {...props} />;
+  return (
+    <textarea
+      className={cn(
+        'min-h-[100px] w-full rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/30',
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 `,
-  'components/ui/switch.tsx': `export function Switch({
-  checked,
+  'components/ui/switch.tsx': `'use client';
+
+import { cn } from '@/lib/utils';
+
+export function Switch({
+  checked = false,
   onCheckedChange,
+  disabled = false,
 }: {
   checked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
-    <input
-      type="checkbox"
-      checked={checked}
-      onChange={(event) => onCheckedChange?.(event.target.checked)}
-      className="h-4 w-4"
-    />
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => onCheckedChange?.(!checked)}
+      className={cn(
+        'inline-flex h-6 w-11 items-center rounded-full border transition-colors disabled:opacity-50',
+        checked ? 'border-primary bg-primary' : 'border-input bg-muted',
+      )}
+    >
+      <span
+        className={cn(
+          'h-5 w-5 rounded-full bg-background shadow-sm transition-transform',
+          checked ? 'translate-x-5' : 'translate-x-0.5',
+        )}
+      />
+    </button>
   );
 }
 `,
@@ -184,7 +458,11 @@ export function Select({
   defaultValue?: string;
 }) {
   return (
-    <select defaultValue={defaultValue} onChange={(event) => onValueChange?.(event.target.value)} className="w-full rounded-md border px-3 py-2 text-sm">
+    <select
+      defaultValue={defaultValue}
+      onChange={(event) => onValueChange?.(event.target.value)}
+      className="h-10 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/30"
+    >
       {children}
     </select>
   );
@@ -207,9 +485,13 @@ export function SelectValue({ placeholder }: { placeholder?: string }) {
 }
 `,
   'components/ui/form.tsx': `import * as React from 'react';
+import { Controller, FormProvider, type UseFormReturn } from 'react-hook-form';
 
-export function Form({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
+export function Form({
+  children,
+  ...props
+}: { children: React.ReactNode } & UseFormReturn<any>) {
+  return <FormProvider {...props}>{children}</FormProvider>;
 }
 
 export function FormControl({ children }: { children: React.ReactNode }) {
@@ -217,21 +499,39 @@ export function FormControl({ children }: { children: React.ReactNode }) {
 }
 
 export function FormField({
+  name,
+  control,
   render,
 }: {
   control: unknown;
   name: string;
-  render: (props: { field: any }) => React.ReactNode;
+  render: (props: { field: any; fieldState: any }) => React.ReactNode;
 }) {
-  return <>{render({ field: {} })}</>;
+  return (
+    <Controller
+      name={name}
+      control={control as any}
+      render={({ field, fieldState }) => render({ field, fieldState })}
+    />
+  );
 }
 
-export function FormItem({ children, className }: { children: React.ReactNode; className?: string }) {
+export function FormItem({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   return <div className={className ?? 'space-y-2'}>{children}</div>;
 }
 
 export function FormLabel({ children }: { children: React.ReactNode }) {
   return <label className="text-sm font-medium">{children}</label>;
+}
+
+export function FormDescription({ children }: { children: React.ReactNode }) {
+  return <p className="text-sm text-muted-foreground">{children}</p>;
 }
 
 export function FormMessage() {
@@ -251,12 +551,12 @@ export function DataTable<TData extends Record<string, unknown>>({
   data: TData[];
 }) {
   return (
-    <div className="overflow-hidden rounded-md border bg-white">
+    <div className="overflow-hidden rounded-xl border bg-card text-card-foreground shadow-sm">
       <table className="w-full text-sm">
         <thead className="bg-muted/40 text-left">
           <tr>
             {columns.map((column) => (
-              <th key={String(column.accessorKey)} className="px-4 py-3 font-medium">
+              <th key={String(column.accessorKey)} className="px-4 py-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {column.header}
               </th>
             ))}
@@ -264,7 +564,7 @@ export function DataTable<TData extends Record<string, unknown>>({
         </thead>
         <tbody>
           {data.map((row, index) => (
-            <tr key={String(row.id ?? index)} className="border-t">
+            <tr key={String((row as any).id ?? index)} className="border-t transition-colors hover:bg-muted/40">
               {columns.map((column) => (
                 <td key={String(column.accessorKey)} className="px-4 py-3">
                   {String(row[column.accessorKey] ?? '')}
@@ -469,596 +769,284 @@ export async function materializeWorkspace(
     onLog('template copied');
   }
 
-  // 3. Write Stable Base Configuration Templates
-  const defaultPackageJson = {
-    name: `oneatlas-app-${appId}`,
-    version: "0.1.0",
-    private: true,
-    scripts: {
-      "dev": "next dev",
-      "build": "next build",
-      "start": "next start"
-    },
-    dependencies: {
-      "next": "^15.0.0",
-      "react": "^19.0.0",
-      "react-dom": "^19.0.0",
-      "zod": "^3.22.4",
-      "clsx": "^2.1.1",
-      "tailwind-merge": "^2.5.4",
-      "class-variance-authority": "^0.7.0",
-      "lucide-react": "^0.451.0",
-      "sonner": "^2.0.7",
-      "framer-motion": "^11.0.0"
-    },
-    devDependencies: {
-      "tailwindcss": "^3.4.1",
-      "postcss": "^8.4.31",
-      "autoprefixer": "^10.4.16",
-      "typescript": "^5.3.3",
-      "@types/node": "^20.11.0",
-      "@types/react": "^18.2.0",
-      "@types/react-dom": "^18.2.0"
+  const writeTemplate = async () => {
+    for (const t of getGoldenTemplateFiles()) {
+      const target = path.join(workspacePath, t.filePath);
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, t.content, 'utf8');
     }
   };
 
-  const defaultTsConfig = {
-    compilerOptions: {
-      target: "ES2020",
-      lib: ["dom", "dom.iterable", "esnext"],
-      allowJs: true,
-      skipLibCheck: true,
-      strict: true,
-      noEmit: true,
-      esModuleInterop: true,
-      module: "esnext",
-      moduleResolution: "bundler",
-      resolveJsonModule: true,
-      isolatedModules: true,
-      jsx: "preserve",
-      incremental: true,
-      baseUrl: ".",
-      paths: {
-        "@/*": ["./*"]
-      }
-    },
-    include: ["next-env.d.ts", "**/*.ts", "**/*.tsx"],
-    exclude: ["node_modules"]
-  };
+  const writeGeneratedFiles = async (validateFirst: boolean = true) => {
+    let written = 0;
+    let validatedFiles = files;
 
-  const defaultNextConfig = `
-const path = require('path');
+    // Phase 2: Auto validation before preview
+    if (validateFirst) {
+      onLog('Running preview validation...');
+      const validationResult = previewValidator.validate(files as AIGeneratedFile[]);
+      
+      if (validationResult.safeMode) {
+        onLog(`Preview validation found ${validationResult.issues.length} issues, entering safe mode`);
+        
+        // Auto-repair where possible
+        const repairedFiles = previewValidator.autoRepair(files as AIGeneratedFile[], validationResult.issues);
+        if (repairedFiles.length !== files.length) {
+          onLog(`Auto-repaired ${repairedFiles.length - files.length} files`);
+          validatedFiles = repairedFiles;
+        }
 
-/** @type {import('next').NextConfig} */
-const nextConfig = {
-  typescript: {
-    ignoreBuildErrors: true,
-  },
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
-  outputFileTracingRoot: path.resolve(__dirname, '../..'),
-  experimental: {
-    externalDir: true,
-  },
-  webpack: (config) => {
-    config.resolve.alias = {
-      ...config.resolve.alias,
-      'react$': require.resolve('react'),
-      'react-dom$': require.resolve('react-dom'),
-      'react/jsx-runtime$': require.resolve('react/jsx-runtime'),
-      'react/jsx-dev-runtime$': require.resolve('react/jsx-dev-runtime'),
-      '@tanstack/react-query': path.resolve(__dirname, 'lib/mock-query.tsx'),
-      '@clerk/nextjs': path.resolve(__dirname, 'lib/mock-clerk.tsx'),
-      'next-themes': path.resolve(__dirname, 'lib/mock-themes.tsx'),
-    };
-    return config;
-  },
-};
-module.exports = nextConfig;
-`;
-
-  const defaultTailwindConfig = `
-import type { Config } from "tailwindcss";
-const config: Config = {
-  darkMode: ["class"],
-  content: [
-    "./app/**/*.{js,ts,jsx,tsx}",
-    "./components/**/*.{js,ts,jsx,tsx}",
-    "./src/**/*.{js,ts,jsx,tsx}",
-  ],
-  theme: {
-    extend: {
-      colors: {
-        background: "hsl(var(--background))",
-        foreground: "hsl(var(--foreground))",
-        primary: {
-          DEFAULT: "hsl(var(--primary))",
-          foreground: "hsl(var(--primary-foreground))",
-        },
-        secondary: {
-          DEFAULT: "hsl(var(--secondary))",
-          foreground: "hsl(var(--secondary-foreground))",
-        },
-        muted: {
-          DEFAULT: "hsl(var(--muted))",
-          foreground: "hsl(var(--muted-foreground))",
-        },
-        accent: {
-          DEFAULT: "hsl(var(--accent))",
-          foreground: "hsl(var(--accent-foreground))",
-        },
-        destructive: {
-          DEFAULT: "hsl(var(--destructive))",
-          foreground: "hsl(var(--destructive-foreground))",
-        },
-        border: "hsl(var(--border))",
-        input: "hsl(var(--input))",
-        ring: "hsl(var(--ring))",
-        card: {
-          DEFAULT: "hsl(var(--card))",
-          foreground: "hsl(var(--card-foreground))",
-        },
-        popover: {
-          DEFAULT: "hsl(var(--popover))",
-          foreground: "hsl(var(--popover-foreground))",
-        },
-        sidebar: {
-          DEFAULT: "hsl(var(--sidebar-background))",
-          foreground: "hsl(var(--sidebar-foreground))",
-          primary: "hsl(var(--sidebar-primary))",
-          "primary-foreground": "hsl(var(--sidebar-primary-foreground))",
-          accent: "hsl(var(--sidebar-accent))",
-          "accent-foreground": "hsl(var(--sidebar-accent-foreground))",
-          border: "hsl(var(--sidebar-border))",
-          ring: "hsl(var(--sidebar-ring))",
-        },
-      },
-      borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
-      },
-    },
-  },
-  plugins: [],
-};
-export default config;
-`;
-
-  const defaultPostCssConfig = `
-module.exports = {
-  plugins: {
-    tailwindcss: {},
-    autoprefixer: {},
-  },
-};
-`;
-
-  const writeIfMissing = async (filename: string, content: string) => {
-    const dest = path.join(workspacePath, filename);
-    if (!fsSync.existsSync(dest)) {
-      await fs.writeFile(dest, content, 'utf8');
-    }
-  };
-
-  await writeIfMissing('package.json', JSON.stringify(defaultPackageJson, null, 2));
-  await writeIfMissing('tsconfig.json', JSON.stringify(defaultTsConfig, null, 2));
-  await writeIfMissing('next.config.js', defaultNextConfig);
-  // Always overwrite tailwind + postcss + globals to guarantee styling works
-  await fs.writeFile(path.join(workspacePath, 'tailwind.config.ts'), defaultTailwindConfig, 'utf8');
-  await fs.writeFile(path.join(workspacePath, 'postcss.config.js'), defaultPostCssConfig, 'utf8');
-
-  // Always write globals.css with full Tailwind directives and CSS variable tokens
-  const defaultGlobalsCss = `@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-@layer base {
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
-    --radius: 0.5rem;
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
-  }
-
-  .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
-  }
-}
-
-@layer base {
-  * {
-    @apply border-border;
-  }
-  body {
-    @apply bg-background text-foreground;
-  }
-}
-`;
-
-  const globalsPath = path.join(workspacePath, 'app', 'globals.css');
-  await fs.mkdir(path.join(workspacePath, 'app'), { recursive: true });
-  await fs.writeFile(globalsPath, defaultGlobalsCss, 'utf8');
-
-  // Always write lib/utils.ts (required by all ui components)
-  const libUtilsContent = `import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
-`;
-  await fs.mkdir(path.join(workspacePath, 'lib'), { recursive: true });
-  await fs.writeFile(path.join(workspacePath, 'lib/utils.ts'), libUtilsContent, 'utf8');
-
-  // Always guarantee app/layout.tsx exists with correct html/body shell
-  // The generated-files loop will overwrite this only if AI produced app/layout.tsx,
-  // in which case isRootLayout replaces it with the same clean template anyway.
-  const guaranteedRootLayout = `import "./globals.css";
-
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return (
-    <html lang="en">
-      <body>{children}</body>
-    </html>
-  );
-}
-`;
-  await fs.writeFile(path.join(workspacePath, 'app', 'layout.tsx'), guaranteedRootLayout, 'utf8');
-
-  // Write mock files to neutralize queries/auth/themes
-  const mockQueryContent = `import * as React from 'react';
-
-export class QueryClient {
-  clear() {}
-}
-
-export function QueryClientProvider({ children }: any) {
-  return <>{children}</>;
-}
-
-export function useQuery({ queryKey, queryFn }: any) {
-  const [data, setData] = React.useState<any>(null);
-  const [isLoading, setIsLoading] = React.useState(true);
-
-  React.useEffect(() => {
-    let active = true;
-    if (queryFn) {
-      Promise.resolve(queryFn())
-        .then((res) => {
-          if (active) {
-            setData(res);
-            setIsLoading(false);
+        // Validate component usage
+        for (const file of validatedFiles) {
+          if (file.filePath.endsWith('.tsx') || file.filePath.endsWith('.jsx')) {
+            const componentValidation = safeComponentRegistry.validateComponentUsage(file.content);
+            if (!componentValidation.valid) {
+              onLog(`Found ${componentValidation.unauthorized.length} unauthorized components in ${file.filePath}`);
+              const sanitizedContent = safeComponentRegistry.sanitizeComponentUsage(file.content);
+              if (sanitizedContent !== file.content) {
+                onLog(`Sanitized component usage in ${file.filePath}`);
+                file.content = sanitizedContent;
+              }
+            }
           }
-        })
-        .catch(() => {
-          if (active) {
-            setIsLoading(false);
-          }
-        });
-    } else {
-      setIsLoading(false);
-    }
-    return () => {
-      active = false;
-    };
-  }, [queryKey]);
-
-  return {
-    data: data || [],
-    isLoading,
-    isError: false,
-    error: null,
-    refetch: async () => {},
-  };
-}
-
-export function useMutation() {
-  return {
-    mutate: () => {},
-    mutateAsync: async () => {},
-    isLoading: false,
-    isSuccess: true,
-  };
-}
-
-export function useQueryClient() {
-  return new QueryClient();
-}
-`;
-
-  const mockClerkContent = `import * as React from 'react';
-
-export function ClerkProvider({ children }: any) {
-  return <>{children}</>;
-}
-
-export function SignIn() {
-  return <div>Sign In Mock</div>;
-}
-
-export function SignOut() {
-  return <div>Sign Out Mock</div>;
-}
-
-export function UserButton() {
-  return <div className="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs">U</div>;
-}
-
-export function useUser() {
-  return {
-    isSignedIn: true,
-    user: {
-      id: 'mock-user-id',
-      fullName: 'Demo User',
-      primaryEmailAddress: { emailAddress: 'user@example.com' },
-    },
-  };
-}
-
-export function useAuth() {
-  return {
-    isSignedIn: true,
-    userId: 'mock-user-id',
-    signOut: () => {},
-  };
-}
-
-export function useClerk() {
-  return {
-    signOut: () => {},
-  };
-}
-`;
-
-  const mockThemesContent = `import * as React from 'react';
-
-export function ThemeProvider({ children }: any) {
-  return <>{children}</>;
-}
-
-export function useTheme() {
-  return {
-    theme: 'light',
-    setTheme: () => {},
-  };
-}
-`;
-
-  await fs.mkdir(path.join(workspacePath, 'lib'), { recursive: true });
-  await fs.writeFile(path.join(workspacePath, 'lib/mock-query.tsx'), mockQueryContent, 'utf8');
-  await fs.writeFile(path.join(workspacePath, 'lib/mock-clerk.tsx'), mockClerkContent, 'utf8');
-  await fs.writeFile(path.join(workspacePath, 'lib/mock-themes.tsx'), mockThemesContent, 'utf8');
-
-  // 4. Overwrite and write generated files on top
-  let filesWritten = 0;
-  for (const file of files) {
-    const targetFilePath = path.join(workspacePath, file.filePath);
-    const targetDir = path.dirname(targetFilePath);
-
-    let content = file.content;
-    const isLayout = file.filePath.endsWith('layout.tsx') || file.filePath.endsWith('layout.jsx');
-    // Root layout = ONLY the exact app/layout file — never nested routes
-    const normalizedPath = file.filePath.replace(/\\/g, '/');
-    const isRootLayout = isLayout && (
-      normalizedPath === 'app/layout.tsx' ||
-      normalizedPath === 'app/layout.jsx'
-    );
-    const isNestedLayout = isLayout && !isRootLayout;
-    const isProviders = file.filePath.endsWith('providers.tsx') || file.filePath.endsWith('providers.ts') || file.filePath.endsWith('providers.jsx') || file.filePath.endsWith('providers.js');
-    const isPage = file.filePath.endsWith('page.tsx') || file.filePath.endsWith('page.jsx') || file.filePath.endsWith('page.ts');
-
-    if (isRootLayout) {
-      // Always write a clean minimal root layout with globals.css — ignore AI content entirely
-      content = `import "./globals.css";
-
-export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <html lang="en">
-      <body>
-        {children}
-      </body>
-    </html>
-  );
-}
-`;
-    } else if (isNestedLayout) {
-      // Strip html/body/globals from nested layouts — they must NOT render document shell
-      // Extract the component name from file path for a sensible function name
-      const segments = normalizedPath.split('/').filter(Boolean);
-      const routeSegment = segments[segments.length - 2] || 'Nested';
-      const componentName = routeSegment
-        .replace(/[^a-zA-Z0-9]/g, ' ')
-        .replace(/\b\w/g, c => c.toUpperCase())
-        .replace(/\s/g, '') + 'Layout';
-
-      // If AI generated a sensible layout (no html/body), keep it but scrub globals.css imports
-      const hasDocumentTags = content.includes('<html') || content.includes('<body');
-      if (hasDocumentTags) {
-        // Replace with a safe passthrough
-        content = `export default function ${componentName}({ children }: { children: React.ReactNode }) {
-  return <div>{children}</div>;
-}
-`;
+        }
       } else {
-        // Keep AI content but strip any globals.css imports
-        content = content.replace(/import\s+['"][^'"]*globals\.css['"]\s*;?\n?/g, '');
-      }
-    } else if (isProviders) {
-      content = `import * as React from 'react';
-
-export default function Providers({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
-}
-`;
-    } else {
-      // Inject force-dynamic ONLY into server-side page files (never client components)
-      if (isPage) {
-        const isClientComponent =
-          content.includes('"use client"') ||
-          content.includes("'use client'");
-
-        if (!isClientComponent && !content.includes('force-dynamic')) {
-          content =
-            `export const dynamic = "force-dynamic";\n` +
-            `export const revalidate = 0;\n\n` +
-            content;
-        }
-      }
-
-      const hasHooks = /use(State|Effect|Context|Reducer|Ref|Memo|Callback|Transition|DeferredValue|FormStatus|FormState|ActionState)\b/.test(content);
-
-      if (hasHooks && !isLayout) {
-        if (!/^\s*['"]use client['"]/.test(content)) {
-          content = `"use client";
-` + content;
-        }
+        onLog('Preview validation passed');
       }
     }
 
-    await fs.mkdir(targetDir, { recursive: true });
-    await fs.writeFile(targetFilePath, content, 'utf8');
-    filesWritten++;
-    onLog('file written');
-  }
+    for (const file of validatedFiles) {
+      if (!file?.filePath) continue;
+      if (isLockedGeneratedPath(file.filePath)) continue;
 
-  // 4b. Scan generated imports and inject missing guaranteed support components
-  const injectedComponents: string[] = [];
-  for (const [componentPath, componentContent] of Object.entries(guaranteedComponents)) {
-    const compName = path.basename(componentPath, '.tsx');
-    const importPattern = new RegExp(`@/components/ui/${compName}\\b`);
-    
-    // Scan if any generated file imports this component
-    const isImported = files.some(f => importPattern.test(f.content));
-    // Check if the file is already written in the files array
-    const isAlreadyGenerated = files.some(
-      f => f.filePath.replace(/\\/g, '/') === componentPath
-    );
+      const sanitized = sanitizeGeneratedFile({ filePath: file.filePath, content: file.content } as any);
+      const output = sanitized.blocked
+        ? safeFallbackForFile({ filePath: sanitized.file.filePath, content: sanitized.file.content } as any)
+        : (sanitized.file as any);
 
-    if (isImported && !isAlreadyGenerated) {
-      const targetFilePath = path.join(workspacePath, componentPath);
-      const targetDir = path.dirname(targetFilePath);
-      await fs.mkdir(targetDir, { recursive: true });
-      await fs.writeFile(targetFilePath, componentContent, 'utf8');
-      injectedComponents.push(componentPath);
-      filesWritten++;
+      const target = path.join(workspacePath, output.filePath);
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, output.content ?? '', 'utf8');
+      written++;
       onLog('file written');
     }
-  }
-
-  if (injectedComponents.length > 0) {
-    onLog(`Auto-injected missing support components: ${injectedComponents.join(', ')}`);
-  }
-
-  onLog(`total files written: ${filesWritten}`);
-
-  // 5. Dev Preview — skip build entirely, use next dev directly
-  onLog('build started');
-  const port = await getAvailablePort(3005);
-  onLog(`Starting dev preview on port ${port}...`);
-
-  const proc = spawn('npx', ['next', 'dev', '-p', String(port)], {
-    cwd: workspacePath,
-    env: {
-      ...process.env,
-      PORT: String(port),
-      NODE_ENV: 'development',
-    },
-    shell: true
-  });
-
-  proc.stdout?.on('data', (data) => {
-    const lines = data.toString().split(/\r?\n/);
-    for (const line of lines) {
-      if (line.trim()) {
-        onLog(`$ ${line.trim()}`);
+    onLog(`total files written: ${written}`);
+    
+    // Set safe mode flag in sessionStorage for banner
+    const validationResult = previewValidator.validate(validatedFiles as AIGeneratedFile[]);
+    if (validationResult.safeMode) {
+      onLog('Setting safe mode flag for preview');
+      // We'll inject this via a script tag in the layout
+      const safeModeScript = `
+        <script>
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem('oneatlas-safe-mode', 'true');
+            sessionStorage.setItem('oneatlas-build-status', 'degraded');
+          }
+        </script>
+      `;
+      
+      const layoutPath = path.join(workspacePath, 'app', 'layout.tsx');
+      if (fsSync.existsSync(layoutPath)) {
+        let layoutContent = await fs.readFile(layoutPath, 'utf8');
+        layoutContent = layoutContent.replace(
+          /<body>/,
+          `<body>${safeModeScript}`
+        );
+        await fs.writeFile(layoutPath, layoutContent, 'utf8');
       }
     }
-  });
 
-  proc.stderr?.on('data', (data) => {
-    const lines = data.toString().split(/\r?\n/);
-    for (const line of lines) {
-      if (line.trim()) {
-        onLog(line.trim());
+    return validatedFiles;
+  };
+
+  await writeTemplate();
+  await writeGeneratedFiles(true);
+
+  // Build Recovery System with retry logic
+  const buildWithRetry = async (retryCount: number = 0): Promise<{ success: boolean; port: number; process: any }> => {
+    const port = await getAvailablePort(3005 + retryCount);
+    onLog(`Starting dev preview on port ${port} (attempt ${retryCount + 1})...`);
+
+    const proc = spawn('npx', ['next', 'dev', '-p', String(port)], {
+      cwd: workspacePath,
+      env: {
+        ...process.env,
+        PORT: String(port),
+        NODE_ENV: 'development',
+      },
+      shell: true
+    });
+
+    // Collect build output to detect failures
+    let buildOutput = '';
+    const buildTimeout = setTimeout(() => {
+      if (!buildOutput.includes('Ready') && !buildOutput.includes('Local:')) {
+        onLog(`Build attempt ${retryCount + 1} timed out`);
+        proc.kill();
+      }
+    }, 60000); // 60 second timeout
+
+    proc.stdout?.on('data', (data) => {
+      const lines = data.toString().split(/\r?\n/);
+      for (const line of lines) {
+        if (line.trim()) {
+          buildOutput += line + '\n';
+          onLog(`$ ${line.trim()}`);
+        }
+      }
+    });
+
+    proc.stderr?.on('data', (data) => {
+      const lines = data.toString().split(/\r?\n/);
+      for (const line of lines) {
+        if (line.trim()) {
+          buildOutput += line + '\n';
+          onLog(line.trim());
+        }
+      }
+    });
+
+    // Wait for server to start
+    const isListening = await pollServerListening(port);
+    clearTimeout(buildTimeout);
+
+    if (isListening) {
+      onLog(`Preview server successfully started on port ${port}`);
+      return { success: true, port, process: proc };
+    } else {
+      onLog(`Preview server failed to start on port ${port}`);
+      proc.kill();
+      return { success: false, port, process: null };
+    }
+  };
+
+  // Phase 6: Build Recovery System
+  let buildResult = await buildWithRetry(0);
+  let buildStatus: 'success' | 'failed' = buildResult.success ? 'success' : 'failed';
+  let previewStartupStatus: 'success' | 'failed' = buildResult.success ? 'success' : 'failed';
+
+  // If build failed, try auto-repair and retry once
+  if (!buildResult.success && buildStatus === 'failed') {
+    onLog('Build failed, attempting auto-repair and retry...');
+    
+    // Re-validate and repair files
+    const validationResult = previewValidator.validate(files as AIGeneratedFile[]);
+    const repairedFiles = previewValidator.autoRepair(files as AIGeneratedFile[], validationResult.issues);
+    
+    // Rewrite files with repairs
+    if (fsSync.existsSync(workspacePath)) {
+      const children = await fs.readdir(workspacePath);
+      for (const child of children) {
+        if (child !== 'node_modules') {
+          await fs.rm(path.join(workspacePath, child), { recursive: true, force: true });
+        }
       }
     }
-  });
+    await writeTemplate();
+    await writeGeneratedFiles(false); // Skip validation on retry to avoid loop
 
-  onLog('build completed');
+    // Retry build
+    buildResult = await buildWithRetry(1);
+    buildStatus = buildResult.success ? 'success' : 'failed';
+    previewStartupStatus = buildResult.success ? 'success' : 'failed';
+  }
 
-  const buildStatus: 'success' | 'failed' = 'success';
-  let previewStartupStatus: 'success' | 'failed' = 'failed';
+  // Phase 1: Preview Safe Mode - fallback if still failing
+  if (!buildResult.success) {
+    onLog('Build recovery failed, entering preview safe mode');
+    
+    // Clean workspace except node_modules
+    if (fsSync.existsSync(workspacePath)) {
+      const children = await fs.readdir(workspacePath);
+      for (const child of children) {
+        if (child !== 'node_modules') {
+          await fs.rm(path.join(workspacePath, child), { recursive: true, force: true });
+        }
+      }
+    }
+    
+    // Write only golden template (safe shell)
+    await writeTemplate();
+    
+    // Set failed build status flag
+    const safeModeScript = `
+      <script>
+        if (typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem('oneatlas-safe-mode', 'true');
+          sessionStorage.setItem('oneatlas-build-status', 'failed');
+        }
+      </script>
+    `;
+    
+    const layoutPath = path.join(workspacePath, 'app', 'layout.tsx');
+    if (fsSync.existsSync(layoutPath)) {
+      let layoutContent = await fs.readFile(layoutPath, 'utf8');
+      layoutContent = layoutContent.replace(/<body>/, `<body>${safeModeScript}`);
+      await fs.writeFile(layoutPath, layoutContent, 'utf8');
+    }
 
-  const isListening = await pollServerListening(port);
-  if (isListening) {
-    onLog(`Preview server successfully started and listening on port ${port}`);
-    previewStartupStatus = 'success';
-    runningProcesses.set(appId, proc);
-  } else {
-    onLog(`Preview server failed to start or bind to port ${port} within timeout`);
-    proc.kill();
+    // Start safe mode preview
+    const safePort = await getAvailablePort(3010);
+    onLog(`Starting safe mode preview on port ${safePort}`);
+    
+    const safeProc = spawn('npx', ['next', 'dev', '-p', String(safePort)], {
+      cwd: workspacePath,
+      env: { ...process.env, PORT: String(safePort), NODE_ENV: 'development' },
+      shell: true,
+    });
+
+    safeProc.stdout?.on('data', (data) => {
+      const lines = data.toString().split(/\r?\n/);
+      for (const line of lines) {
+        if (line.trim()) onLog(`$ ${line.trim()}`);
+      }
+    });
+
+    safeProc.stderr?.on('data', (data) => {
+      const lines = data.toString().split(/\r?\n/);
+      for (const line of lines) {
+        if (line.trim()) onLog(line.trim());
+      }
+    });
+
+    const safeListening = await pollServerListening(safePort);
+    if (safeListening) {
+      onLog('Safe mode preview started successfully');
+      previewStartupStatus = 'success';
+      runningProcesses.set(appId, safeProc);
+      return {
+        workspacePath,
+        buildStatus: 'failed', // Still marked as failed but preview works
+        previewStartupStatus,
+        previewUrl: `http://localhost:${safePort}`,
+      };
+    } else {
+      onLog('Safe mode preview failed to start');
+      return {
+        workspacePath,
+        buildStatus: 'failed',
+        previewStartupStatus: 'failed',
+        previewUrl: undefined,
+      };
+    }
+  }
+
+  // Normal success case
+  if (buildResult.success) {
+    runningProcesses.set(appId, buildResult.process);
+    return {
+      workspacePath,
+      buildStatus: 'success',
+      previewStartupStatus,
+      previewUrl: `http://localhost:${buildResult.port}`,
+    };
   }
 
   return {
     workspacePath,
     buildStatus,
     previewStartupStatus,
-    previewUrl: `http://localhost:${port}`,
+    previewUrl: undefined,
   };
 }

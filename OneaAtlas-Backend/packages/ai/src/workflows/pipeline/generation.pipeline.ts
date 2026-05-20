@@ -88,6 +88,30 @@ const generateSupportFiles = (): GeneratedFile[] => {
   return supportGenerator.generate();
 };
 
+const buildShellConfigFile = (
+  routeConfig: AppRouteConfig,
+): GeneratedFile => {
+  const sidebarNav = [
+    { label: 'Dashboard', href: '/', icon: 'Layout' },
+    { label: 'Workflows', href: '/workflows', icon: 'CheckSquare' },
+    ...routeConfig.sidebarNav,
+  ];
+
+  return {
+    filePath: 'lib/oneatlas/routes.ts',
+    fileType: 'support',
+    content: `export type ShellNavItem = { label: string; href: string; icon: string };
+
+export function getShellConfig(): { appName: string; sidebarNav: ShellNavItem[] } {
+  return {
+    appName: ${JSON.stringify(routeConfig.appName)},
+    sidebarNav: ${JSON.stringify(sidebarNav, null, 2)}
+  };
+}
+`,
+  };
+};
+
 const generateWorkflowFiles = (
   context: PipelineContext,
 ): GeneratedFile[] => {
@@ -240,11 +264,13 @@ export const PIPELINE_STEPS: PipelineStep[] = [
           context.understanding!.appName,
         );
 
-      const files =
-        layoutGenerator.generate(
+      const files: GeneratedFile[] = [
+        buildShellConfigFile(routeConfig),
+        ...layoutGenerator.generate(
           routeConfig,
           context.understanding!.appName,
-        );
+        ),
+      ];
 
       return {
         ...context,

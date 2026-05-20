@@ -244,7 +244,10 @@ export function generateOnboardingCopy(step: number, totalSteps: number): {
     },
   ];
 
-  const copy = copies[Math.min(step - 1, copies.length - 1)];
+  const copy =
+    copies[Math.min(step - 1, copies.length - 1)] ??
+    copies[0] ??
+    { title: 'Step', subtitle: 'Continue' };
   return {
     title: copy.title,
     subtitle: `${copy.subtitle} (Step ${step} of ${totalSteps})`,

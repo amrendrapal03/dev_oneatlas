@@ -39,78 +39,194 @@ export const generateWorkflowFiles = (
   const dashboardContent = `'use client';
 
 import Link from 'next/link';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { ArrowRight } from 'lucide-react';
+import {
+  Activity,
+  ArrowRight,
+  BarChart3,
+  Clock,
+  Sparkles,
+  TrendingUp,
+} from 'lucide-react';
 
-/**
- * ${domain.toUpperCase()} Domain Dashboard
- * Auto-generated with semantic intelligence
- */
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
 
 const metrics = ${JSON.stringify(metrics, null, 2)} as const;
 const actions = ${JSON.stringify(actions, null, 2)} as const;
 const entityCards = ${JSON.stringify(entityCards, null, 2)} as const;
 
+const activitySeed = [
+  { icon: Activity, label: 'System sync completed', time: 'Just now' },
+  { icon: TrendingUp, label: 'KPI snapshot updated', time: '2h ago' },
+  { icon: Clock, label: 'Workflow queued', time: 'Today' },
+] as const;
+
 export default function DashboardHomePage() {
   return (
-    <div className="space-y-8">
-      {/* Metrics Overview */}
-      <section className="space-y-4">
-        <div>
-          <h1 className="text-3xl font-bold">Dashboard</h1>
-          <p className="text-muted-foreground mt-1">Key metrics and actions for ${domain} management</p>
-        </div>
-        
-        <div className="grid gap-4 md:grid-cols-3">
-          {metrics.map((metric) => (
-            <Card key={metric.label}>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
-                  {metric.label}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">—</div>
-                <p className="text-xs text-muted-foreground mt-2">
-                  {metric.description}
-                </p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </section>
-
-      {/* Entity Management */}
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-xl font-bold">Operational Records</h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            Manage core data models for ${domain}
+    <div className="space-y-10">
+      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div className="space-y-2">
+          <div className="inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
+            <Sparkles className="h-3.5 w-3.5" />
+            ${domain} overview
+          </div>
+          <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">
+            Dashboard
+          </h1>
+          <p className="max-w-2xl text-sm text-muted-foreground md:text-base">
+            Key metrics, activity, and shortcuts for ${domain} operations.
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline">Export</Button>
+          <Button>New workflow</Button>
+        </div>
+      </div>
+
+      <section className="grid gap-4 md:grid-cols-3">
+        {metrics.slice(0, 6).map((metric, index) => (
+          <Card key={metric.label} className="shadow-sm">
+            <CardHeader className="pb-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <CardTitle className="text-sm font-medium text-muted-foreground">
+                    {metric.label}
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    {metric.description}
+                  </CardDescription>
+                </div>
+                <div className="rounded-lg border bg-muted/40 p-2">
+                  {index % 2 === 0 ? (
+                    <TrendingUp className="h-4 w-4" />
+                  ) : (
+                    <BarChart3 className="h-4 w-4" />
+                  )}
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="text-3xl font-semibold tracking-tight">—</div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Updates in real time when connected.
+              </p>
+            </CardContent>
+          </Card>
+        ))}
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2 shadow-sm">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <CardTitle>Analytics</CardTitle>
+                <CardDescription>Performance snapshot</CardDescription>
+              </div>
+              <Badge variant="secondary">Last 30 days</Badge>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="relative h-56 overflow-hidden rounded-xl border bg-muted/20">
+              <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-transparent" />
+              <div className="absolute inset-0 flex items-end gap-2 p-4">
+                {Array.from({ length: 14 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="w-full rounded-md bg-primary/20"
+                    style={{ height: 20 + ((i * 13) % 70) }}
+                  />
+                ))}
+              </div>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Replace this placeholder with your charting library when ready.
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-sm">
+          <CardHeader className="pb-3">
+            <CardTitle>Recent activity</CardTitle>
+            <CardDescription>Latest events</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {activitySeed.map((item) => (
+              <div key={item.label} className="flex items-start gap-3">
+                <div className="mt-0.5 rounded-lg border bg-muted/40 p-2">
+                  <item.icon className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{item.label}</p>
+                  <p className="text-xs text-muted-foreground">{item.time}</p>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </section>
+
+      <Separator />
+
+      <section className="space-y-4">
+        <div className="flex items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-xl font-semibold tracking-tight">
+              Operational records
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Your core data models for ${domain}.
+            </p>
+          </div>
+          <Button variant="outline" asChild>
+            <Link href={entityCards[0]?.href ?? '/'}>View all</Link>
+          </Button>
+        </div>
+
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-${Math.min(3, entityCards.length)}">
-          {entityCards.map((entity) => (
+          {entityCards.map((entity, index) => (
             <Link key={entity.href} href={entity.href}>
-              <Card className="h-full hover:bg-muted/50 transition-colors cursor-pointer">
-                <CardHeader>
-                  <CardTitle className="text-base">{entity.label}</CardTitle>
+              <Card className="group h-full cursor-pointer shadow-sm transition-colors hover:bg-muted/40">
+                <CardHeader className="pb-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <CardTitle className="text-base">{entity.label}</CardTitle>
+                      <CardDescription className="mt-1">
+                        View and manage records
+                      </CardDescription>
+                    </div>
+                    <Badge variant={index % 3 === 0 ? 'success' : 'secondary'}>
+                      Active
+                    </Badge>
+                  </div>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  {entity.fields && entity.fields.length > 0 && (
+                  {entity.fields && entity.fields.length > 0 ? (
                     <div className="space-y-1">
                       {entity.fields.slice(0, 3).map((field) => (
-                        <p key={field} className="text-xs text-muted-foreground truncate">
+                        <p
+                          key={field}
+                          className="text-xs text-muted-foreground truncate"
+                        >
                           • {field}
                         </p>
                       ))}
                     </div>
-                  )}
-                  <Button variant="outline" size="sm" className="w-full">
-                    View Records
-                    <ArrowRight className="w-3 h-3 ml-2" />
-                  </Button>
+                  ) : null}
+
+                  <div className="flex items-center justify-between rounded-lg border bg-background px-3 py-2">
+                    <span className="text-sm font-medium">Open</span>
+                    <ArrowRight className="h-4 w-4 opacity-70 transition-transform group-hover:translate-x-0.5" />
+                  </div>
                 </CardContent>
               </Card>
             </Link>
@@ -118,44 +234,45 @@ export default function DashboardHomePage() {
         </div>
       </section>
 
-      {/* Quick Actions */}
       <section className="space-y-4">
-        <div>
-          <h2 className="text-xl font-bold">Quick Actions</h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            Common workflows for ${domain} operations
+        <div className="space-y-1">
+          <h2 className="text-xl font-semibold tracking-tight">Quick actions</h2>
+          <p className="text-sm text-muted-foreground">
+            Shortcuts to common workflows.
           </p>
         </div>
 
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-${Math.min(4, actions.length)}">
           {actions.map((action) => (
-            <Button 
+            <Button
               key={action}
-              variant="outline" 
-              className="h-full justify-start flex-col items-start text-left whitespace-normal"
+              variant="outline"
+              className="h-auto justify-start whitespace-normal rounded-xl p-4 text-left"
             >
-              <span className="font-medium">{action}</span>
-              <span className="text-xs text-muted-foreground mt-1">
-                Execute workflow
+              <span className="flex w-full flex-col gap-1">
+                <span className="font-medium">{action}</span>
+                <span className="text-xs text-muted-foreground">
+                  Execute workflow
+                </span>
               </span>
+              <ArrowRight className="ml-auto h-4 w-4 opacity-60" />
             </Button>
           ))}
         </div>
       </section>
 
-      {/* Domain Workflows */}
       ${workflows.length > 0 ? `
       <section className="space-y-4">
-        <div>
-          <h2 className="text-xl font-bold">Workflows</h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            Domain-specific business processes
+        <div className="space-y-1">
+          <h2 className="text-xl font-semibold tracking-tight">Workflows</h2>
+          <p className="text-sm text-muted-foreground">
+            Domain-specific business processes.
           </p>
         </div>
 
         <div className="grid gap-4">
           ${workflows.map((wf) => `
-          <Card>
+          <Card className="shadow-sm">
             <CardHeader>
               <CardTitle className="text-base">${wf.name}</CardTitle>
               <CardDescription>${wf.description}</CardDescription>
@@ -163,9 +280,9 @@ export default function DashboardHomePage() {
             <CardContent>
               <div className="flex flex-wrap gap-2">
                 ${wf.steps.map((step) => `
-                <div className="rounded-full bg-muted px-3 py-1 text-xs font-medium">
+                <Badge variant="secondary">
                   ${step}
-                </div>
+                </Badge>
                 `).join('')}
               </div>
             </CardContent>
@@ -181,19 +298,14 @@ export default function DashboardHomePage() {
 
   return [
     {
-      filePath: 'app/(dashboard)/page.tsx',
+      filePath: 'app/(dashboard)/workflows/page.tsx',
       fileType: 'workflow',
       content: dashboardContent,
     },
     {
       filePath: 'lib/domain-workflows.ts',
       fileType: 'workflow',
-      content: `/**
- * Domain Workflows Configuration
- * Auto-generated for ${domain.toUpperCase()} domain
- */
-
-export const domainConfig = {
+      content: `export const domainConfig = {
   name: '${domain}',
   displayName: '${uxCopy.toTitleCase(domain)}',
 } as const;
@@ -204,9 +316,6 @@ export const workflowMetrics = ${JSON.stringify(metrics, null, 2)} as const;
 
 export const workflowDefinitions = ${JSON.stringify(workflows, null, 2)};
 
-/**
- * Get action context
- */
 export function getActionContext(action: string) {
   return {
     name: action,
@@ -215,9 +324,6 @@ export function getActionContext(action: string) {
   };
 }
 
-/**
- * Validate domain action
- */
 export function isValidAction(action: string): action is typeof workflowActions[number] {
   return workflowActions.includes(action as typeof workflowActions[number]);
 }

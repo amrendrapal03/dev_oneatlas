@@ -188,7 +188,7 @@ function mapSemanticToComponent(
     generic: 'Input',
   };
 
-  return mapping[semanticType] || 'Input';
+  return mapping[(semanticType ?? 'generic') as NonNullable<EntityAttribute['semanticType']>] || 'Input';
 }
 
 /**
@@ -211,7 +211,7 @@ function mapSemanticToPrisma(semanticType: EntityAttribute['semanticType']): str
     generic: 'String',
   };
 
-  return mapping[semanticType] || 'String';
+  return mapping[(semanticType ?? 'generic') as NonNullable<EntityAttribute['semanticType']>] || 'String';
 }
 
 /**
@@ -246,6 +246,7 @@ export function getInputType(attribute: EntityAttribute): string {
     Combobox: 'combobox',
     Checkbox: 'checkbox',
     Radio: 'radio',
+    Multiselect: 'select',
   };
 
   return inputTypeMap[analysis.uiComponent] || 'text';

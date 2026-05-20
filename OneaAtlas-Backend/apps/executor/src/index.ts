@@ -224,18 +224,26 @@ async function processDeployment(
       }
 
       if (!repaired) {
-        appendLog('stderr', '[Repair] Max repair iterations exhausted. Deployment failed.');
+        appendLog('system', '[SafeMode] Repair loop exhausted. Falling back to golden template preview.');
+        workspaceManager.resetToGoldenTemplate(workspacePath);
 
         await prisma.deployment.update({
           where: { id: deploymentId },
-          data: { status: 'FAILED', errorMessage: 'Build failed after 3 repair attempts.' }
+          data: { status: 'BUILD_RETRY', errorMessage: 'Fallback preview mode' }
         });
 
-        await publishEvent('BUILD_FAILED', { error: 'Repair loop exhausted (3 iterations)' });
+        buildSuccess = await executor.build(executorOptions);
 
-        // Write aggregated failure telemetry
-        await telemetry.recordFailure(deploymentId, 'BUILD', logBuffer);
-        return;
+        if (!buildSuccess) {
+          appendLog('stderr', '[SafeMode] Golden template build failed. Deployment failed.');
+          await prisma.deployment.update({
+            where: { id: deploymentId },
+            data: { status: 'FAILED', errorMessage: 'Fallback preview build failed.' }
+          });
+          await publishEvent('BUILD_FAILED', { error: 'Fallback preview build failed' });
+          await telemetry.recordFailure(deploymentId, 'BUILD', logBuffer);
+          return;
+        }
       }
     }
 

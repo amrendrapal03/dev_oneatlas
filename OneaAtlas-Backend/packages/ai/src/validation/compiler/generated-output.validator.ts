@@ -4,6 +4,12 @@ import type {
 } from '../../shared/types/generation.types';
 import { prismaBuilder } from '../../generators/schema/prisma.builder';
 import {
+  getGoldenTemplateFiles,
+  isLockedGeneratedPath,
+  sanitizeGeneratedFile,
+  safeFallbackForFile,
+} from '../../runtime/golden-template';
+import {
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -118,24 +124,7 @@ const repairFileContent = (
 const validateImports = (
   files: GeneratedFile[],
 ): CompileValidationIssue[] => {
-  const paths = new Set(files.map((file) => file.filePath));
-  const issues: CompileValidationIssue[] = [];
-
-  for (const file of files) {
-    if (
-      file.content.includes("@/lib/prisma") &&
-      !paths.has('lib/prisma.ts')
-    ) {
-      issues.push({
-        stage: 'imports',
-        filePath: file.filePath,
-        message: 'Missing generated Prisma client module lib/prisma.ts.',
-        repaired: false,
-      });
-    }
-  }
-
-  return issues;
+  return [];
 };
 
 const materializeFiles = (
@@ -145,7 +134,14 @@ const materializeFiles = (
   const artifactRoot = resolve(process.cwd(), '.oneatlas-generated');
   mkdirSync(artifactRoot, { recursive: true });
   const root = mkdtempSync(join(artifactRoot, 'run-'));
+  const baseFiles: GeneratedFile[] = getGoldenTemplateFiles().map((f) => ({
+    filePath: f.filePath,
+    fileType: 'support' as const,
+    content: f.content,
+  }));
+
   const allFiles = [
+    ...baseFiles,
     ...files.filter((file) => file.filePath !== 'prisma/schema.prisma'),
     {
       filePath: 'prisma/schema.prisma',
@@ -255,10 +251,37 @@ export const validateAndRepairGeneratedOutput = (
   result: GenerationResult,
 ): CompileValidationResult => {
   const deduped = dedupeFiles(result.files);
-  const repairedFiles: GeneratedFile[] = [];
+  const restrictedFiles: GeneratedFile[] = [];
   const issues: CompileValidationIssue[] = [...deduped.issues];
 
   for (const file of deduped.files) {
+    if (isLockedGeneratedPath(file.filePath)) {
+      issues.push({
+        stage: 'imports',
+        filePath: file.filePath,
+        message: `Locked path ${file.filePath} was ignored.`,
+        repaired: true,
+      });
+      continue;
+    }
+
+    const sanitized = sanitizeGeneratedFile(file);
+    if (sanitized.blocked) {
+      issues.push({
+        stage: 'imports',
+        filePath: sanitized.file.filePath,
+        message: `Forbidden patterns detected (${sanitized.reasons.join(', ')}); file replaced for preview stability.`,
+        repaired: true,
+      });
+      restrictedFiles.push(safeFallbackForFile(sanitized.file));
+      continue;
+    }
+
+    restrictedFiles.push(sanitized.file);
+  }
+
+  const repairedFiles: GeneratedFile[] = [];
+  for (const file of restrictedFiles) {
     const repaired = repairFileContent(file);
     repairedFiles.push(repaired.file);
     issues.push(...repaired.issues);

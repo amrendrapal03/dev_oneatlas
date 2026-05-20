@@ -180,31 +180,12 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
   };
 };
 
-const buildPrismaClient = (): GeneratedFile => ({
-  filePath: 'lib/prisma.ts',
-  fileType: 'config',
-  content: `import { PrismaClient } from '@prisma/client';
-
-const globalForPrisma = globalThis as unknown as {
-  prisma?: PrismaClient;
-};
-
-const prismaClient = globalForPrisma.prisma ?? new PrismaClient();
-export const prisma = prismaClient as any;
-
-if (process.env.NODE_ENV !== 'production') {
-  globalForPrisma.prisma = prismaClient;
-}
-`,
-});
-
 export const generateCrudRoutes = (
   entity: EntitySchema,
 ): GeneratedFile[] => {
   return [
     buildListRoute(entity),
     buildDetailRoute(entity),
-    buildPrismaClient(),
   ];
 };
 

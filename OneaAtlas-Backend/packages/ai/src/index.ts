@@ -50,5 +50,22 @@ export type { PipelineContext } from "./workflows/pipeline/generation.pipeline";
 export { retryService } from "./workflows/optimization/retry.service";
 export { runGenerationPipeline } from "./workflows";
 export type { AppUnderstanding } from "./shared/types/app-understanding.types";
-export type { GenerationResult } from "./shared/types/generation.types";
+export type { GenerationResult, GeneratedFile, GeneratedFileType } from "./shared/types/generation.types";
 export { generatedOutputValidator } from "./validation/compiler/generated-output.validator";
+export {
+  GOLDEN_TEMPLATE_FILES,
+  GOLDEN_LOCKED_PATH_EXACT,
+  GOLDEN_LOCKED_PATH_PREFIXES,
+  FORBIDDEN_CONTENT_PATTERNS,
+  getGoldenTemplateFiles,
+  hasReactHooks,
+  isLockedGeneratedPath,
+  safeFallbackForFile,
+  sanitizeGeneratedFile,
+} from "./runtime/golden-template";
+
+// Phase 2: Preview Validation & Safe Component Registry
+export { previewValidator } from "./validation/preview/preview.validator";
+export type { PreviewValidationIssue, PreviewValidationResult } from "./validation/preview/preview.validator";
+export { safeComponentRegistry } from "./validation/registry/safe-component.registry";
+export type { ComponentRegistryItem } from "./validation/registry/safe-component.registry";
