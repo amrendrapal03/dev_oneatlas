@@ -153,11 +153,13 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
           const router = new ModelRouter();
           
           // Wire up the callback to stream provider selection back to the client
-          router.onProviderSelected = (providerName, attempt) => {
+          router.onProviderSelected = (providerName, attempt, modelName) => {
+            const friendlyModel = modelName ? modelName.split("/").pop() : "";
+            const modelSuffix = friendlyModel ? ` (${friendlyModel})` : "";
             send("provider", {
               provider: providerName,
               attempt,
-              message: `Using ${providerName} (Attempt ${attempt})`,
+              message: `Using ${providerName}${modelSuffix} (Attempt ${attempt})`,
             });
           };
 

@@ -51,7 +51,7 @@ export async function runRecoveryTests() {
   logger.info('RecoveryTestRunner', 'START', `Running Semantic Graph Recovery Test.`);
   
   const router = new MockRouter({ openaiKey: 'mock', groqKey: 'mock', geminiKey: 'mock' });
-  const orchestrator = new ValidationOrchestrator(router.getProviderForTask('mock').provider);
+  const orchestrator = new ValidationOrchestrator(router, 'mock');
 
   console.log(`\n▶️ Test: Detecting and Repairing a Circular Dependency (Entity 1 <-> Entity 2)`);
   

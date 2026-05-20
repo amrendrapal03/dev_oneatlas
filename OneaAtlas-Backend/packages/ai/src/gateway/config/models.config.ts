@@ -28,7 +28,7 @@ export const MODELS_CONFIG = {
 
   GROQ: {
     FAST: "llama-3.1-8b-instant",
-    CAPABLE: "llama-3.3-70b-versatile",
+    CAPABLE: "openai/gpt-oss-120b",
     REASONING: "openai/gpt-oss-120b",
   },
 

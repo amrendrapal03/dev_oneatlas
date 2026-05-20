@@ -7,14 +7,14 @@ import { DeepSeekProvider } from '../providers/deepseek.provider';
 import { OpenRouterProvider } from '../providers/openrouter.provider';
 import { MistralProvider } from '../providers/mistral.provider';
 import { ROUTING_CONFIG, RouteConfig } from './routing.config';
-import { ProviderName } from '../config/models.config';
+import { ProviderName, MODELS_CONFIG } from '../config/models.config';
 import { ProviderHealthTracker } from './provider.health';
 import { logger } from '../../shared/utils/logger';
 
 export class ModelRouter {
   private providers: Map<ProviderName, BaseProvider> = new Map();
   private healthTracker = new ProviderHealthTracker();
-  public onProviderSelected?: (providerName: ProviderName, attempt: number) => void;
+  public onProviderSelected?: (providerName: ProviderName, attempt: number, modelName?: string) => void;
 
   constructor(keys: { 
     openaiKey?: string; 
@@ -50,14 +50,39 @@ export class ModelRouter {
   }
 
   getProviderForTask(taskType: string, attempt: number = 0): { provider: BaseProvider, config: RouteConfig, name: ProviderName } {
-    const routeConfig = ROUTING_CONFIG[taskType] || ROUTING_CONFIG['DEFAULT'];
-    if (!routeConfig) {
+    const baseConfig = ROUTING_CONFIG[taskType] || ROUTING_CONFIG['DEFAULT'];
+    if (!baseConfig) {
       throw new Error(`[ModelRouter] ROUTING_CONFIG['DEFAULT'] is missing`);
     }
     
-    // Adaptive Routing Logic:
-    // 1. Check primary provider health
-    // 2. If unhealthy or on retry > 0, cycle through healthy fallback providers
+    const routeConfig = { ...baseConfig };
+
+    // Normalize taskType for robust comparison
+    const normalizedTask = taskType.toLowerCase().replace(/[-_]/g, ' ');
+
+    const requiresCapableOrReasoning = 
+      normalizedTask.includes('app understanding') ||
+      normalizedTask.includes('architecture design') ||
+      normalizedTask.includes('intent extraction') ||
+      normalizedTask.includes('feature extraction') ||
+      normalizedTask.includes('schema') ||
+      normalizedTask.includes('workflow') ||
+      normalizedTask.includes('page') ||
+      normalizedTask.includes('component') ||
+      normalizedTask.includes('repair') ||
+      normalizedTask.includes('recovery') ||
+      normalizedTask.includes('ontology');
+  
+    if (requiresCapableOrReasoning && routeConfig.preferredTier === 'FAST') {
+      routeConfig.preferredTier = 'CAPABLE';
+      logger.info('ModelRouter', 'TIER_PROMOTION', `Promoted tier for task '${taskType}' from FAST to CAPABLE`);
+    }
+
+    const getModelForProvider = (pName: ProviderName) => {
+      const modelTier = routeConfig.preferredTier;
+      const providerModels = MODELS_CONFIG[pName];
+      return providerModels ? (providerModels as any)[modelTier] : undefined;
+    };
     
     const candidates: ProviderName[] = [routeConfig.primaryProvider, ...routeConfig.fallbackProviders];
     
@@ -68,11 +93,12 @@ export class ModelRouter {
       const provider = this.providers.get(providerName);
       
       if (provider && this.healthTracker.isHealthy(providerName)) {
+        const modelName = getModelForProvider(providerName);
         if (this.onProviderSelected) {
-          this.onProviderSelected(providerName, attempt + 1);
+          this.onProviderSelected(providerName, attempt + 1, modelName);
         }
         if (i > 0 || attempt > 0) {
-          logger.info('ModelRouter', 'ADAPTIVE_ROUTING', `Routing to ${providerName} (Attempt: ${attempt}, Index: ${i})`);
+          logger.info('ModelRouter', 'ADAPTIVE_ROUTING', `Routing to ${providerName} (${modelName}) (Attempt: ${attempt}, Index: ${i})`);
         }
         return { provider, config: routeConfig, name: providerName };
       }
@@ -81,8 +107,9 @@ export class ModelRouter {
     // Last resort: Return primary if everything is unhealthy but configured
     const primary = this.providers.get(routeConfig.primaryProvider);
     if (primary) {
+      const modelName = getModelForProvider(routeConfig.primaryProvider);
       if (this.onProviderSelected) {
-        this.onProviderSelected(routeConfig.primaryProvider, attempt + 1);
+        this.onProviderSelected(routeConfig.primaryProvider, attempt + 1, modelName);
       }
       return { provider: primary, config: routeConfig, name: routeConfig.primaryProvider };
     }
