@@ -23,7 +23,8 @@ import { requireOrgMember } from "../../../../../../../../lib/auth";
 import { errorResponse, ok } from "../../../../../../../../lib/response";
 import { createAuditLog } from "@oneatlas/db";
 import { captureGenerationCompleted } from "../../../../../../../../lib/analytics";
-import crypto from "node:crypto";
+import * as crypto from "node:crypto";
+import { materializeWorkspace } from "../../../../../../../../lib/materializer";
 
 interface RouteContext {
   params: Promise<{ orgId: string; projectId: string }>;
@@ -277,6 +278,17 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
             tier: body.model === "FAST" ? "fast" : "smart",
           });
 
+          send("status", { step: "materialize", message: "Starting workspace materialization..." });
+
+          const appId = generatedCode.appId || projectId;
+          const { workspacePath, buildStatus, previewStartupStatus } = await materializeWorkspace(
+            appId,
+            generatedCode.files as any[],
+            (message: string) => {
+              send("status", { step: "materialize", message });
+            }
+          );
+
           send("done", {
             projectId,
             generatedAt: new Date().toISOString(),
@@ -287,6 +299,9 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
               pages: (generatedCode.files as any[]).filter(f => f.fileType === 'page').length ?? 0,
               apiRoutes: (generatedCode.files as any[]).filter(f => f.fileType === 'api-route').length ?? 0,
             },
+            workspacePath,
+            buildStatus,
+            previewStartupStatus,
           });
           send("progress", { phase: "complete", completed: 10, total: 10 });
         } catch (err) {

@@ -80,7 +80,7 @@ function buildFieldSchema(
 
   // Handle enums intelligently
   let enumValues = attr.enumValues;
-  if (!enumValues && analysis.isEnumField) {
+  if (!enumValues && analysis.isEnumField && analysis.semanticType) {
     enumValues = enumRenderer.inferEnumValuesFromSemantic(analysis.semanticType);
   }
 
