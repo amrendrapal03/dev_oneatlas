@@ -33,7 +33,7 @@ const triggerSchema = z.object({
 export async function GET(req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId, projectId, workflowId } = await params;
-    await requireOrgMember(orgId);
+    const auth = await requireOrgMember(orgId);
 
     const { page, limit } = paginationSchema.parse(
       Object.fromEntries(req.nextUrl.searchParams)
@@ -42,7 +42,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
 
     const [runs, total] = await Promise.all([
       prisma.workflowRun.findMany({
-        where: { workflowId },
+        where: { workflowId, orgId: auth.orgId },
         orderBy: { createdAt: "desc" },
         skip,
         take,
@@ -58,7 +58,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
           createdAt: true,
         },
       }),
-      prisma.workflowRun.count({ where: { workflowId } }),
+      prisma.workflowRun.count({ where: { workflowId, orgId: auth.orgId } }),
     ]);
 
     return ok(paginateResult(runs, total, page, limit));
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     if (
       !workflow ||
       workflow.projectId !== projectId ||
-      workflow.project.orgId !== orgId
+      workflow.project.orgId !== auth.orgId
     ) {
       throw new NotFoundError("Workflow");
     }
@@ -107,7 +107,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       data: {
         workflowId: workflow.id,
         // orgId is the denormalized column added by the schema fix
-        orgId,
+        orgId: auth.orgId,
         status: "PENDING",
         inputData: (body.inputData ?? {}) as any,
         startedAt: new Date(),
@@ -124,7 +124,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       projectId,
       action: "workflow.run.triggered",
@@ -136,5 +136,4 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     return errorResponse(error);
   }
 }
-
 

@@ -27,14 +27,14 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
       select: { id: true, orgId: true, name: true },
     });
 
-    if (!key || key.orgId !== orgId) {
+    if (!key || key.orgId !== auth.orgId) {
       throw new NotFoundError("API key");
     }
 
     await prisma.apiKey.delete({ where: { id: keyId } });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       action: "api_key.revoked",
       metadata: { keyId, name: key.name },
@@ -45,5 +45,4 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
     return errorResponse(error);
   }
 }
-
 

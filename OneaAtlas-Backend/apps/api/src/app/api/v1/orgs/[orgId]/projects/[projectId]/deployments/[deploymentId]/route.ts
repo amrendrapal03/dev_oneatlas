@@ -14,16 +14,53 @@ import { NotFoundError, DeploymentError } from "@oneatlas/shared";
 import { requireOrgMember } from "../../../../../../../../../lib/auth";
 import { ok, noContent, errorResponse } from "../../../../../../../../../lib/response";
 import { createAuditLog } from "@oneatlas/db";
+import { enqueue } from "../../../../../../../../../lib/queue";
+import { runUndeploy } from "../../../../../../../../../lib/deploymentService";
 
 interface RouteContext {
   params: Promise<{ orgId: string; projectId: string; deploymentId: string }>;
+}
+
+function buildDeploymentContract(
+  deployment: {
+    id: string;
+    projectId: string;
+    version: number;
+    status: string;
+    env: string;
+    deployedUrl: string | null;
+    deployedAt: Date | null;
+    buildDuration: number | null;
+    errorMessage: string | null;
+    buildLog?: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+  },
+  jobId: string | null = null
+) {
+  return {
+    deploymentId: deployment.id,
+    projectId: deployment.projectId,
+    jobId,
+    version: deployment.version,
+    status: deployment.status,
+    env: deployment.env,
+    deployedUrl: deployment.deployedUrl,
+    deployedAt: deployment.deployedAt?.toISOString() ?? null,
+    buildDurationMs: deployment.buildDuration,
+    errorMessage: deployment.errorMessage,
+    buildLog: deployment.buildLog ?? null,
+    createdAt: deployment.createdAt.toISOString(),
+    updatedAt: deployment.updatedAt.toISOString(),
+    isTerminal: ["LIVE", "FAILED", "ROLLED_BACK"].includes(deployment.status),
+  };
 }
 
 // ── GET — single deployment ───────────────────────────────────────────────────
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId, projectId, deploymentId } = await params;
-    await requireOrgMember(orgId);
+    const auth = await requireOrgMember(orgId);
 
     const deployment = await prisma.deployment.findUnique({
       where: { id: deploymentId },
@@ -32,13 +69,17 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
       },
     });
 
-    if (!deployment || deployment.project.orgId !== orgId) {
+    if (
+      !deployment ||
+      deployment.projectId !== projectId ||
+      deployment.project.orgId !== auth.orgId
+    ) {
       throw new NotFoundError("Deployment");
     }
 
     // Strip the joined project field from the response
     const { project: _p, ...rest } = deployment;
-    return ok(rest);
+    return ok(buildDeploymentContract(rest));
   } catch (error) {
     return errorResponse(error);
   }
@@ -62,7 +103,11 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       include: { project: { select: { orgId: true } } },
     });
 
-    if (!target || target.project.orgId !== orgId) {
+    if (
+      !target ||
+      target.projectId !== projectId ||
+      target.project.orgId !== auth.orgId
+    ) {
       throw new NotFoundError("Deployment");
     }
 
@@ -99,7 +144,15 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
         env: target.env,
         triggeredBy: auth.userId,
         codeSnapshot: target.codeSnapshot as any,
-        // TODO: enqueue to Cloudflare Queue
+      },
+    });
+
+    const jobId = await enqueue({
+      type: "deploy",
+      maxRetries: 3,
+      payload: {
+        deploymentId: rollback.id,
+        triggeredByUserId: auth.userId,
       },
     });
 
@@ -110,7 +163,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       projectId,
       action: "deployment.rolled_back",
@@ -118,10 +171,14 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
         fromDeploymentId: deploymentId,
         newDeploymentId: rollback.id,
         toVersion: target.version,
+        jobId,
       },
     });
 
-    return ok(rollback);
+    return ok({
+      deployment: buildDeploymentContract(rollback, jobId),
+      statusUrl: `/api/v1/orgs/${orgId}/projects/${projectId}/deployments/${rollback.id}/status`,
+    });
   } catch (error) {
     return errorResponse(error);
   }
@@ -138,7 +195,11 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
       include: { project: { select: { orgId: true } } },
     });
 
-    if (!deployment || deployment.project.orgId !== orgId) {
+    if (
+      !deployment ||
+      deployment.projectId !== projectId ||
+      deployment.project.orgId !== auth.orgId
+    ) {
       throw new NotFoundError("Deployment");
     }
 
@@ -146,26 +207,10 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
       throw new DeploymentError("Only LIVE deployments can be undeployed.");
     }
 
-    await prisma.deployment.update({
-      where: { id: deploymentId },
-      data: { status: "ROLLED_BACK", deployedAt: null, deployedUrl: null },
-    });
-
-    // TODO: call Cloudflare Workers API to undeploy the worker
-    // await cfClient.workers.delete(deployment.cfWorkerName);
-
-    await createAuditLog({
-      orgId,
-      userId: auth.userId,
-      projectId,
-      action: "deployment.undeployed",
-      metadata: { deploymentId },
-    });
+    await runUndeploy(deploymentId, auth.userId);
 
     return noContent();
   } catch (error) {
     return errorResponse(error);
   }
 }
-
-

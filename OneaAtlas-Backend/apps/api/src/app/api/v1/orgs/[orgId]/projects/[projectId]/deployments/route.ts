@@ -19,16 +19,50 @@ import {
 import { requireOrgMember } from "../../../../../../../../lib/auth";
 import { ok, created, errorResponse } from "../../../../../../../../lib/response";
 import { createAuditLog } from "@oneatlas/db";
+import { enqueue } from "../../../../../../../../lib/queue";
 
 interface RouteContext {
   params: Promise<{ orgId: string; projectId: string }>;
+}
+
+function buildDeploymentContract(
+  deployment: {
+    id: string;
+    projectId: string;
+    version: number;
+    status: string;
+    env: string;
+    deployedUrl: string | null;
+    deployedAt: Date | null;
+    buildDuration: number | null;
+    errorMessage: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+  },
+  jobId: string | null = null
+) {
+  return {
+    deploymentId: deployment.id,
+    projectId: deployment.projectId,
+    jobId,
+    version: deployment.version,
+    status: deployment.status,
+    env: deployment.env,
+    deployedUrl: deployment.deployedUrl,
+    errorMessage: deployment.errorMessage,
+    buildDurationMs: deployment.buildDuration,
+    deployedAt: deployment.deployedAt?.toISOString() ?? null,
+    createdAt: deployment.createdAt.toISOString(),
+    updatedAt: deployment.updatedAt.toISOString(),
+    isTerminal: ["LIVE", "FAILED", "ROLLED_BACK"].includes(deployment.status),
+  };
 }
 
 // ── GET ───────────────────────────────────────────────────────────────────────
 export async function GET(req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId, projectId } = await params;
-    await requireOrgMember(orgId);
+    const auth = await requireOrgMember(orgId);
 
     const { page, limit } = paginationSchema.parse(
       Object.fromEntries(req.nextUrl.searchParams)
@@ -37,15 +71,22 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
 
     const [deployments, total] = await Promise.all([
       prisma.deployment.findMany({
-        where: { projectId },
+        where: { projectId, project: { orgId: auth.orgId } },
         orderBy: { version: "desc" },
         skip,
         take,
       }),
-      prisma.deployment.count({ where: { projectId } }),
+      prisma.deployment.count({ where: { projectId, project: { orgId: auth.orgId } } }),
     ]);
 
-    return ok(paginateResult(deployments, total, page, limit));
+    return ok(
+      paginateResult(
+        deployments.map((deployment) => buildDeploymentContract(deployment)),
+        total,
+        page,
+        limit
+      )
+    );
   } catch (error) {
     return errorResponse(error);
   }
@@ -64,7 +105,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       select: { id: true, orgId: true, status: true, generatedCode: true },
     });
 
-    if (!project || project.orgId !== orgId || project.status === "DELETED") {
+    if (!project || project.orgId !== auth.orgId || project.status === "DELETED") {
       throw new NotFoundError("Project");
     }
 
@@ -108,21 +149,28 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       },
     });
 
-    // TODO: Enqueue to Cloudflare Queue / BullMQ for actual build
-    // await deploymentQueue.add("deploy", { deploymentId: deployment.id });
+    const jobId = await enqueue({
+      type: "deploy",
+      maxRetries: 3,
+      payload: {
+        deploymentId: deployment.id,
+        triggeredByUserId: auth.userId,
+      },
+    });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       projectId,
       action: "deployment.triggered",
-      metadata: { deploymentId: deployment.id, version, env: body.env },
+      metadata: { deploymentId: deployment.id, version, env: body.env, jobId },
     });
 
-    return created(deployment);
+    return created({
+      deployment: buildDeploymentContract(deployment, jobId),
+      statusUrl: `/api/v1/orgs/${orgId}/projects/${projectId}/deployments/${deployment.id}/status`,
+    });
   } catch (error) {
     return errorResponse(error);
   }
 }
-
-

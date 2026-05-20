@@ -9,7 +9,8 @@
 // =============================================================================
 
 import { prisma } from "@oneatlas/db";
-import { getRedis, getQueueStats } from "./queue";
+import { getRedis, getQueueStats } from "./queue/client";
+import { getEnvReport, type EnvReport } from "./env";
 
 export type CheckStatus = "ok" | "degraded" | "error";
 
@@ -120,6 +121,7 @@ export interface HealthReport {
   version: string;
   uptime: number;
   services: {
+    env: EnvReport;
     database: ServiceCheck;
     redis: ServiceCheck;
     queues: ServiceCheck;
@@ -128,6 +130,7 @@ export interface HealthReport {
 }
 
 export async function getHealthReport(): Promise<HealthReport> {
+  const env = getEnvReport();
   const [database, redis, queues, cloudflare] = await Promise.all([
     checkDatabase(),
     checkRedis(),
@@ -139,7 +142,7 @@ export async function getHealthReport(): Promise<HealthReport> {
 
   const overall: CheckStatus = statuses.includes("error")
     ? "error"
-    : statuses.includes("degraded")
+    : statuses.includes("degraded") || env.status === "missing"
     ? "degraded"
     : "ok";
 
@@ -148,6 +151,6 @@ export async function getHealthReport(): Promise<HealthReport> {
     timestamp: new Date().toISOString(),
     version: process.env.npm_package_version ?? "0.0.1",
     uptime: process.uptime(),
-    services: { database, redis, queues, cloudflare },
+    services: { env, database, redis, queues, cloudflare },
   };
 }

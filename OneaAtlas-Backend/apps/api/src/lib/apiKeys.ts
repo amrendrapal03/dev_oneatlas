@@ -32,19 +32,6 @@ async function sha256Async(data: string): Promise<string> {
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
-// Synchronous SHA256 using simple hash (for generateApiKey)
-// This is not cryptographically secure but works for now until we refactor
-function sha256Sync(data: string): string {
-  let hash = 0;
-  for (let i = 0; i < data.length; i++) {
-    const char = data.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash = hash & hash; // Convert to 32bit integer
-  }
-  // Convert to hex - pad to 64 chars to look like SHA256
-  return Math.abs(hash).toString(16).padStart(64, '0');
-}
-
 // ── Key generation ────────────────────────────────────────────────────────────
 
 export type ApiKeyEnv = "live" | "test";
@@ -58,13 +45,13 @@ export interface GeneratedApiKey {
   keyHash: string;
 }
 
-export function generateApiKey(env: ApiKeyEnv = "live"): GeneratedApiKey {
+export async function generateApiKey(env: ApiKeyEnv = "live"): Promise<GeneratedApiKey> {
   const raw = Array.from(crypto.getRandomValues(new Uint8Array(32)))
     .map(b => b.toString(16).padStart(2, "0"))
     .join("");
   const key = `oa_${env}_${raw}`;
   const prefix = key.slice(0, 12); // "oa_live_XXXX"
-  const keyHash = sha256Sync(key);
+  const keyHash = await sha256Async(key);
   return { key, prefix, keyHash };
 }
 

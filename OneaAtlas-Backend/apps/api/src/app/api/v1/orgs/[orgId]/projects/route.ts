@@ -134,7 +134,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     captureProjectCreated({
       distinctId: auth.userId,
-      orgId,
+      orgId: auth.orgId,
       projectId: project.id,
       projectName: project.name,
       projectType: project.type,
@@ -152,4 +152,3 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
 // NOTE: This route uses PostHog analytics which requires Node.js crypto (not Edge-compatible)
 // Deploy this on Serverless Runtime, not Edge Runtime
-

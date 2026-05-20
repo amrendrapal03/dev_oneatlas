@@ -1,40 +1,22 @@
 // =============================================================================
 // apps/api/src/app/api/health/route.ts
-// Simple health check — used by uptime monitors and load balancers.
-// Returns DB connectivity status without exposing sensitive info.
+// Health check — used by uptime monitors and load balancers.
+// Returns dependency status without exposing secret values.
 // =============================================================================
 
 export const runtime = "nodejs";
 
 import { NextResponse } from "next/server";
-import { prisma } from "@oneatlas/db";
+import { getHealthReport } from "../../../lib/health";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const start = Date.now();
-
-  let dbStatus: "ok" | "error" = "ok";
-  let dbLatencyMs: number | null = null;
-
-  try {
-    await prisma.$queryRaw`SELECT 1`;
-    dbLatencyMs = Date.now() - start;
-  } catch {
-    dbStatus = "error";
-  }
-
-  const healthy = dbStatus === "ok";
+  const report = await getHealthReport();
+  const healthy = report.status !== "error";
 
   return NextResponse.json(
-    {
-      status: healthy ? "ok" : "degraded",
-      timestamp: new Date().toISOString(),
-      version: process.env.npm_package_version ?? "0.0.1",
-      services: {
-        database: { status: dbStatus, latencyMs: dbLatencyMs },
-      },
-    },
+    report,
     { status: healthy ? 200 : 503 }
   );
 }

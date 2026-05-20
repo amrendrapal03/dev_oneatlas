@@ -28,7 +28,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
       include: { user: { select: { email: true } } },
     });
 
-    if (!member || member.orgId !== orgId) {
+    if (!member || member.orgId !== auth.orgId) {
       throw new NotFoundError("Member");
     }
 
@@ -51,7 +51,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       action: "org.member_role_changed",
       metadata: {
@@ -78,7 +78,7 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
       include: { user: { select: { email: true } } },
     });
 
-    if (!member || member.orgId !== orgId) {
+    if (!member || member.orgId !== auth.orgId) {
       throw new NotFoundError("Member");
     }
 
@@ -94,7 +94,7 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
     await prisma.orgMember.delete({ where: { id: memberId } });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       action: "org.member_removed",
       metadata: { removedUserId: member.userId, email: member.user.email },
@@ -105,5 +105,4 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
     return errorResponse(error);
   }
 }
-
 

@@ -27,7 +27,7 @@ interface RouteContext {
 export async function GET(req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId, projectId } = await params;
-    await requireOrgMember(orgId);
+    const auth = await requireOrgMember(orgId);
 
     const { page, limit } = paginationSchema.parse(
       Object.fromEntries(req.nextUrl.searchParams)
@@ -38,6 +38,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
       prisma.workflow.findMany({
         where: {
           projectId,
+          project: { orgId: auth.orgId },
           status: { not: "ARCHIVED" },
         },
         orderBy: { updatedAt: "desc" },
@@ -53,7 +54,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
         },
       }),
       prisma.workflow.count({
-        where: { projectId, status: { not: "ARCHIVED" } },
+        where: { projectId, project: { orgId: auth.orgId }, status: { not: "ARCHIVED" } },
       }),
     ]);
 
@@ -72,11 +73,15 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     // Plan limit check
     const [org, workflowCount] = await Promise.all([
       prisma.organization.findUniqueOrThrow({
-        where: { id: orgId },
+        where: { id: auth.orgId },
         select: { maxWorkflows: true },
       }),
       prisma.workflow.count({
-        where: { projectId, status: { not: "ARCHIVED" } },
+        where: {
+          projectId,
+          project: { orgId: auth.orgId },
+          status: { not: "ARCHIVED" },
+        },
       }),
     ]);
 
@@ -100,7 +105,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       projectId,
       action: "workflow.created",
@@ -112,5 +117,4 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     return errorResponse(error);
   }
 }
-
 

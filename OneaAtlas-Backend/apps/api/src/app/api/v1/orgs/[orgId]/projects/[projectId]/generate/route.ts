@@ -38,8 +38,66 @@ const generateSchema = z.object({
     .default(["all"]),
 });
 
+type GenerationStatus =
+  | "idle"
+  | "queued"
+  | "running"
+  | "validating"
+  | "ready"
+  | "failed";
+
+function normalizeGenerationStatus(value: unknown): GenerationStatus {
+  if (value === "done") return "ready";
+  if (
+    value === "queued" ||
+    value === "running" ||
+    value === "validating" ||
+    value === "ready" ||
+    value === "failed"
+  ) {
+    return value;
+  }
+
+  return "idle";
+}
+
+function buildGenerationStatusContract(project: {
+  id: string;
+  status: string;
+  metadata: unknown;
+  generatedCode: unknown;
+  updatedAt: Date;
+}) {
+  const meta = (project.metadata as Record<string, unknown>) ?? {};
+  const status = normalizeGenerationStatus(meta.generationStatus);
+
+  return {
+    projectId: project.id,
+    runId: (meta.generationRunId as string | undefined) ?? null,
+    status,
+    generationStatus: status,
+    projectStatus: project.status,
+    hasGeneratedCode: Boolean(project.generatedCode),
+    hasCode: Boolean(project.generatedCode),
+    generatedAt: (meta.generatedAt as string | undefined) ?? null,
+    startedAt: (meta.generationStartedAt as string | undefined) ?? null,
+    previewUrl: (meta.previewUrl as string | undefined) ?? null,
+    validation: (meta.validation as unknown) ?? null,
+    error:
+      status === "failed"
+        ? {
+            code: (meta.generationErrorCode as string | undefined) ?? "GENERATION_FAILED",
+            message: (meta.generationError as string | undefined) ?? "Generation failed",
+          }
+        : null,
+    provider: (meta.generationProvider as string | undefined) ?? null,
+    model: (meta.generationModel as string | undefined) ?? null,
+    updatedAt: project.updatedAt.toISOString(),
+  };
+}
+
 // ── GET — fetch current status/metadata ───────────────────────────────────────
-export async function GET(req: NextRequest, { params }: RouteContext) {
+export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId, projectId } = await params;
     const auth = await requireOrgMember(orgId, "MEMBER");
@@ -61,16 +119,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
       throw new NotFoundError("Project");
     }
 
-    const meta = (project.metadata as Record<string, unknown>) ?? {};
-
-    return ok({
-      projectId: project.id,
-      status: project.status,
-      generationStatus: meta.generationStatus ?? "idle",
-      generatedAt: meta.generatedAt ?? null,
-      hasCode: !!project.generatedCode,
-      lastUpdated: project.updatedAt,
-    });
+    return ok(buildGenerationStatusContract(project));
   } catch (error) {
     return errorResponse(error);
   }
@@ -105,6 +154,8 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       );
     }
 
+    const runId = crypto.randomUUID();
+
     // Mark as running before streaming starts
     await prisma.project.update({
       where: { id: projectId },
@@ -112,6 +163,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
         metadata: {
           ...(meta as object),
           generationStatus: "running",
+          generationRunId: runId,
           generationStartedAt: new Date().toISOString(),
           generationPrompt: body.prompt,
         } as any,
@@ -142,7 +194,13 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
         };
 
         try {
-          send("status", { step: "init", message: "Starting AI generation…" });
+          send("status", {
+            runId,
+            projectId,
+            status: "running",
+            step: "init",
+            message: "Starting AI generation…",
+          });
           send("progress", { phase: "init", completed: 0, total: 10 });
 
           // 1. Analyze prompt & security rules using the new Team 3 Orchestrator
@@ -172,9 +230,9 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
           // 2. Initialize the pipeline context
           let context: PipelineContext = {
-            runId: crypto.randomUUID(),
+            runId,
             projectId,
-            orgId,
+            orgId: auth.orgId,
             rawPrompt: body.prompt,
             understanding,
             generatedFiles: [],
@@ -239,7 +297,8 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
               prompt: body.prompt,
               metadata: {
                 ...(meta as object),
-                generationStatus: "done",
+                generationStatus: "ready",
+                generationRunId: runId,
                 generatedAt: new Date().toISOString(),
                 generationPrompt: body.prompt,
                 generationProvider: "GROQ",
@@ -276,11 +335,13 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
           });
 
           send("done", {
+            runId,
             projectId,
+            status: "ready",
             generatedAt: new Date().toISOString(),
             provider: "GROQ",
             model: "llama3",
-            generationStatus: "done",
+            generationStatus: "ready",
             summary: {
               pages: (generatedCode.files as any[]).filter(f => f.fileType === 'page').length ?? 0,
               apiRoutes: (generatedCode.files as any[]).filter(f => f.fileType === 'api-route').length ?? 0,
@@ -296,6 +357,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
               metadata: {
                 ...(meta as object),
                 generationStatus: "failed",
+                generationRunId: runId,
                 generationError: diagnosis.message,
                 generationErrorCode: diagnosis.code,
               } as any,
@@ -303,6 +365,9 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
           });
 
           send("error", {
+            runId,
+            projectId,
+            status: "failed",
             message: diagnosis.message,
             diagnostic: diagnosis,
           });

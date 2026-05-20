@@ -18,6 +18,8 @@ const isPublicRoute = createRouteMatcher([
   "/api/webhooks/(.*)",
   "/api/health",
   "/api/ready",
+  "/api/v1/admin/queue",
+  "/api/v1/admin/queue/(.*)",
   "/api/v1/ai/health",
   "/api/v1/ai/complete",
 ]);

@@ -20,10 +20,10 @@ interface RouteContext {
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId } = await params;
-    await requireOrgMember(orgId);
+    const auth = await requireOrgMember(orgId);
 
     const org = await prisma.organization.findUnique({
-      where: { id: orgId },
+      where: { id: auth.orgId },
       include: {
         members: {
           include: { user: { select: { id: true, name: true, email: true, avatarUrl: true } } },
@@ -50,7 +50,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     const body = updateOrgSchema.parse(await req.json());
 
     const updated = await prisma.organization.update({
-      where: { id: orgId },
+      where: { id: auth.orgId },
       data: {
         ...(body.name && { name: body.name }),
         ...(body.logoUrl !== undefined && { logoUrl: body.logoUrl }),
@@ -58,7 +58,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       action: "org.updated",
       metadata: body,
@@ -69,5 +69,4 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     return errorResponse(error);
   }
 }
-
 

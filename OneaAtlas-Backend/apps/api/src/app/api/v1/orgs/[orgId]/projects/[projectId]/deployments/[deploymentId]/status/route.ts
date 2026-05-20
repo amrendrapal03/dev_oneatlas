@@ -26,10 +26,41 @@ interface RouteContext {
 
 const STUCK_THRESHOLD_MS = 5 * 60 * 1000; // 5 minutes
 
+function buildDeploymentStatusContract(deployment: {
+  id: string;
+  projectId: string;
+  status: string;
+  version: number;
+  env: string;
+  deployedUrl: string | null;
+  deployedAt: Date | null;
+  buildLog: string | null;
+  buildDuration: number | null;
+  errorMessage: string | null;
+  cfWorkerName: string | null;
+  updatedAt: Date;
+}) {
+  return {
+    deploymentId: deployment.id,
+    projectId: deployment.projectId,
+    status: deployment.status,
+    version: deployment.version,
+    env: deployment.env,
+    deployedUrl: deployment.deployedUrl,
+    deployedAt: deployment.deployedAt?.toISOString() ?? null,
+    buildLog: deployment.buildLog,
+    buildDurationMs: deployment.buildDuration,
+    errorMessage: deployment.errorMessage,
+    workerName: deployment.cfWorkerName,
+    updatedAt: deployment.updatedAt.toISOString(),
+    isTerminal: ["LIVE", "FAILED", "ROLLED_BACK"].includes(deployment.status),
+  };
+}
+
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId, projectId, deploymentId } = await params;
-    await requireOrgMember(orgId);
+    const auth = await requireOrgMember(orgId);
 
     const deployment = await prisma.deployment.findUnique({
       where: { id: deploymentId },
@@ -45,11 +76,16 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
         errorMessage: true,
         cfWorkerName: true,
         updatedAt: true,
+        projectId: true,
         project: { select: { orgId: true } },
       },
     });
 
-    if (!deployment || deployment.project.orgId !== orgId) {
+    if (
+      !deployment ||
+      deployment.projectId !== projectId ||
+      deployment.project.orgId !== auth.orgId
+    ) {
       throw new NotFoundError("Deployment");
     }
 
@@ -64,13 +100,7 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
       });
     }
 
-    const { project: _p, ...rest } = deployment;
-
-    return ok({
-      ...rest,
-      // Convenience flag for the frontend poller
-      isTerminal: ["LIVE", "FAILED", "ROLLED_BACK"].includes(deployment.status),
-    });
+    return ok(buildDeploymentStatusContract(deployment));
   } catch (error) {
     return errorResponse(error);
   }
@@ -78,4 +108,3 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
 
 // NOTE: This route uses deploymentService which depends on PostHog analytics
 // Deploy this on Serverless Runtime, not Edge Runtime
-

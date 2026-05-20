@@ -11,51 +11,43 @@ export const runtime = "nodejs";
 
 import { NextRequest } from "next/server";
 import { getQueueStats, getJobStatus } from "../../../../../lib/queue";
-
-function verifyCronSecret(req: NextRequest): boolean {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return process.env.NODE_ENV === "development";
-  return req.headers.get("authorization") === `Bearer ${secret}`;
-}
+import { requireInternalRequest } from "../../../../../lib/internalAuth";
+import { errorResponse, ok } from "../../../../../lib/response";
 
 export async function GET(req: NextRequest) {
-  if (!verifyCronSecret(req)) {
-    return new Response(JSON.stringify({ error: "Unauthorized" }), {
-      status: 401,
-      headers: { "Content-Type": "application/json" },
+  try {
+    requireInternalRequest(req, {
+      allowCronSecret: true,
+      allowDevWithoutSecret: true,
     });
-  }
 
-  const jobId = req.nextUrl.searchParams.get("jobId");
+    const jobId = req.nextUrl.searchParams.get("jobId");
 
-  // Single job status lookup
-  if (jobId) {
-    const status = await getJobStatus(jobId);
-    if (!status) {
-      return new Response(JSON.stringify({ error: "Job not found" }), {
-        status: 404,
-        headers: { "Content-Type": "application/json" },
-      });
+    // Single job status lookup
+    if (jobId) {
+      const status = await getJobStatus(jobId);
+      if (!status) {
+        return ok({
+          jobId,
+          status: "unknown",
+          found: false,
+        });
+      }
+      return ok({ found: true, job: status });
     }
-    return new Response(JSON.stringify(status), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
 
-  // All queue stats
-  const [deploy, ai] = await Promise.all([
-    getQueueStats("deploy"),
-    getQueueStats("ai_generation"),
-  ]);
+    // All queue stats
+    const [deploy, ai] = await Promise.all([
+      getQueueStats("deploy"),
+      getQueueStats("ai_generation"),
+    ]);
 
-  return new Response(
-    JSON.stringify({
+    return ok({
       queues: { deploy, ai_generation: ai },
       fetchedAt: new Date().toISOString(),
-    }),
-    { status: 200, headers: { "Content-Type": "application/json" } }
-  );
+    });
+  } catch (error) {
+    return errorResponse(error);
+  }
 }
-
 

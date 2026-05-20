@@ -14,7 +14,7 @@ import { createAuditLog } from "@oneatlas/db";
 import { projectEnvVarSchema, NotFoundError } from "@oneatlas/shared";
 import { requireOrgMember } from "../../../../../../../../lib/auth";
 import { ok, created, noContent, errorResponse } from "../../../../../../../../lib/response";
-import { encryptEnvValue, decryptEnvValue } from "../../../../../../../../lib/secrets";
+import { encryptEnvValue } from "../../../../../../../../lib/secrets";
 import { sanitizeString } from "../../../../../../../../lib/sanitize";
 
 interface RouteContext {
@@ -25,7 +25,16 @@ interface RouteContext {
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId, projectId } = await params;
-    await requireOrgMember(orgId);
+    const auth = await requireOrgMember(orgId);
+
+    const project = await prisma.project.findUnique({
+      where: { id: projectId },
+      select: { orgId: true, status: true },
+    });
+
+    if (!project || project.orgId !== auth.orgId || project.status === "DELETED") {
+      throw new NotFoundError("Project");
+    }
 
     const vars = await prisma.projectEnvVar.findMany({
       where: { projectId },
@@ -53,6 +62,15 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     const auth = await requireOrgMember(orgId, "MEMBER");
     const body = projectEnvVarSchema.parse(await req.json());
 
+    const project = await prisma.project.findUnique({
+      where: { id: projectId },
+      select: { orgId: true, status: true },
+    });
+
+    if (!project || project.orgId !== auth.orgId || project.status === "DELETED") {
+      throw new NotFoundError("Project");
+    }
+
     // Sanitize key (though the Zod schema already restricts to [A-Z0-9_])
     const key = sanitizeString(body.key).toUpperCase();
     const encryptedValue = await encryptEnvValue(body.value);
@@ -79,7 +97,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       projectId,
       action: "env_var.upserted",
@@ -105,16 +123,23 @@ export async function DELETE(req: NextRequest, { params }: RouteContext) {
 
     const existing = await prisma.projectEnvVar.findUnique({
       where: { projectId_key: { projectId, key } },
+      include: { project: { select: { orgId: true, status: true } } },
     });
 
-    if (!existing) throw new NotFoundError("Env var");
+    if (
+      !existing ||
+      existing.project.orgId !== auth.orgId ||
+      existing.project.status === "DELETED"
+    ) {
+      throw new NotFoundError("Env var");
+    }
 
     await prisma.projectEnvVar.delete({
       where: { projectId_key: { projectId, key } },
     });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       projectId,
       action: "env_var.deleted",
@@ -126,5 +151,3 @@ export async function DELETE(req: NextRequest, { params }: RouteContext) {
     return errorResponse(error);
   }
 }
-
-

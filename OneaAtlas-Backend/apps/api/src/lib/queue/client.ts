@@ -154,15 +154,19 @@ export async function dequeue(type: JobType): Promise<Job | null> {
   if (!raw) return null;
 
   const job = (typeof raw === "string" ? JSON.parse(raw) : raw) as Job;
+  const nextJob = { ...job, attempts: job.attempts + 1 } as Job;
+
+  await redis.lrem(to, 1, typeof raw === "string" ? raw : JSON.stringify(raw));
+  await redis.lpush(to, JSON.stringify(nextJob));
 
   // Update metadata
   await redis.hset(jobMetaKey(job.id), {
     status: "processing",
     startedAt: new Date().toISOString(),
-    attempts: String(job.attempts + 1),
+    attempts: String(nextJob.attempts),
   });
 
-  return { ...job, attempts: job.attempts + 1 };
+  return nextJob;
 }
 
 // ── Acknowledge (remove from processing list) ─────────────────────────────────

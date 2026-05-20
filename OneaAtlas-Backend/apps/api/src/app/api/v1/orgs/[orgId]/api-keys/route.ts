@@ -29,10 +29,10 @@ const createApiKeySchema = z.object({
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId } = await params;
-    await requireOrgAdmin(orgId);
+    const auth = await requireOrgAdmin(orgId);
 
     const keys = await prisma.apiKey.findMany({
-      where: { orgId },
+      where: { orgId: auth.orgId },
       select: {
         id: true,
         name: true,
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     const auth = await requireOrgAdmin(orgId);
     const body = createApiKeySchema.parse(await req.json());
 
-    const { key, prefix, keyHash } = generateApiKey(body.env);
+    const { key, prefix, keyHash } = await generateApiKey(body.env);
 
     const expiresAt = body.expiresInDays
       ? new Date(Date.now() + body.expiresInDays * 86400_000)
@@ -66,7 +66,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     const apiKey = await prisma.apiKey.create({
       data: {
-        orgId,
+        orgId: auth.orgId,
         name: body.name,
         keyHash,
         prefix,
@@ -82,7 +82,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       action: "api_key.created",
       metadata: { keyId: apiKey.id, name: body.name, env: body.env },
@@ -97,4 +97,3 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
 // NOTE: This route uses Web Crypto API which may not work reliably on Cloudflare Edge
 // Deploy this on Serverless Runtime for better compatibility
-

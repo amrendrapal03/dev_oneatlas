@@ -40,8 +40,11 @@ const runWorkflowSchema = z.object({
 });
 
 // Helper — verify workflow belongs to this org+project
-async function getWorkflow(params: RouteContext["params"]) {
-  const { orgId, projectId, workflowId } = await params;
+async function getWorkflow(
+  params: RouteContext["params"],
+  resolvedOrgId: string
+) {
+  const { projectId, workflowId } = await params;
   const wf = await prisma.workflow.findUnique({
     where: { id: workflowId },
     include: {
@@ -52,7 +55,7 @@ async function getWorkflow(params: RouteContext["params"]) {
   if (
     !wf ||
     wf.projectId !== projectId ||
-    wf.project.orgId !== orgId
+    wf.project.orgId !== resolvedOrgId
   ) {
     throw new NotFoundError("Workflow");
   }
@@ -63,8 +66,8 @@ async function getWorkflow(params: RouteContext["params"]) {
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId } = await params;
-    await requireOrgMember(orgId);
-    const wf = await getWorkflow(params);
+    const auth = await requireOrgMember(orgId);
+    const wf = await getWorkflow(params, auth.orgId);
 
     const runs = await prisma.workflowRun.findMany({
       where: { workflowId: wf.id },
@@ -93,7 +96,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId, projectId } = await params;
     const auth = await requireOrgMember(orgId, "MEMBER");
-    const wf = await getWorkflow(params);
+    const wf = await getWorkflow(params, auth.orgId);
 
     if (wf.status === "ARCHIVED") {
       throw new ForbiddenError("Archived workflows cannot be modified. Restore them first.");
@@ -116,7 +119,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       projectId,
       action: "workflow.updated",
@@ -138,7 +141,7 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId, projectId } = await params;
     const auth = await requireOrgMember(orgId, "ADMIN");
-    const wf = await getWorkflow(params);
+    const wf = await getWorkflow(params, auth.orgId);
 
     await prisma.workflow.update({
       where: { id: wf.id },
@@ -146,7 +149,7 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       projectId,
       action: "workflow.archived",
@@ -164,5 +167,4 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
 // action segments on the same dynamic route file. Use a distinct fetch to
 // `POST /workflows/:id/run` which is handled by the companion `run/route.ts`.
 // This export is intentionally absent from this file — see run/route.ts.
-
 

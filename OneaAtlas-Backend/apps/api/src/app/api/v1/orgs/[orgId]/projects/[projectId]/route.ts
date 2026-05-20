@@ -38,7 +38,7 @@ async function getProjectOrThrow(projectId: string, orgId: string) {
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId, projectId } = await params;
-    await requireOrgMember(orgId);
+    const auth = await requireOrgMember(orgId);
 
     const project = await prisma.project.findUnique({
       where: { id: projectId },
@@ -67,7 +67,7 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
       },
     });
 
-    if (!project || project.orgId !== orgId || project.status === "DELETED") {
+    if (!project || project.orgId !== auth.orgId || project.status === "DELETED") {
       throw new NotFoundError("Project");
     }
 
@@ -82,7 +82,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId, projectId } = await params;
     const auth = await requireOrgMember(orgId, "MEMBER");
-    const project = await getProjectOrThrow(projectId, orgId);
+    const project = await getProjectOrThrow(projectId, auth.orgId);
     const body = updateProjectSchema.parse(await req.json());
 
     const updated = await prisma.project.update({
@@ -95,7 +95,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       projectId: project.id,
       action: "project.updated",
@@ -113,7 +113,7 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId, projectId } = await params;
     const auth = await requireOrgMember(orgId, "ADMIN");
-    const project = await getProjectOrThrow(projectId, orgId);
+    const project = await getProjectOrThrow(projectId, auth.orgId);
 
     // Soft delete
     await prisma.project.update({
@@ -122,7 +122,7 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       projectId: project.id,
       action: "project.deleted",
@@ -134,5 +134,4 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
     return errorResponse(error);
   }
 }
-
 

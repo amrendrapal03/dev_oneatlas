@@ -25,10 +25,10 @@ interface RouteContext {
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
     const { orgId } = await params;
-    await requireOrgMember(orgId);
+    const auth = await requireOrgMember(orgId);
 
     const members = await prisma.orgMember.findMany({
-      where: { orgId },
+      where: { orgId: auth.orgId },
       include: {
         user: {
           select: { id: true, name: true, email: true, avatarUrl: true, lastActiveAt: true },
@@ -52,10 +52,10 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     // Check member limit
     const [org, memberCount] = await Promise.all([
       prisma.organization.findUniqueOrThrow({
-        where: { id: orgId },
+        where: { id: auth.orgId },
         select: { maxMembers: true, name: true },
       }),
-      prisma.orgMember.count({ where: { orgId } }),
+      prisma.orgMember.count({ where: { orgId: auth.orgId } }),
     ]);
 
     if (org.maxMembers !== -1 && memberCount >= org.maxMembers) {
@@ -78,7 +78,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     // Check not already a member
     const existing = await prisma.orgMember.findUnique({
-      where: { orgId_userId: { orgId, userId: invitee.id } },
+      where: { orgId_userId: { orgId: auth.orgId, userId: invitee.id } },
     });
 
     if (existing) {
@@ -89,7 +89,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
     const member = await prisma.orgMember.create({
       data: {
-        orgId,
+        orgId: auth.orgId,
         userId: invitee.id,
         role: body.role,
         acceptedAt: new Date(), // Auto-accept for now; add email invite flow later
@@ -100,7 +100,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     });
 
     await createAuditLog({
-      orgId,
+      orgId: auth.orgId,
       userId: auth.userId,
       action: "org.member_invited",
       metadata: { inviteeEmail: body.email, role: body.role },
@@ -111,5 +111,4 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     return errorResponse(error);
   }
 }
-
 
