@@ -14,6 +14,7 @@ import { NotFoundError, DeploymentError } from "@oneatlas/shared";
 import { requireOrgMember } from "../../../../../../../../../lib/auth";
 import { ok, noContent, errorResponse } from "../../../../../../../../../lib/response";
 import { createAuditLog } from "@oneatlas/db";
+import { enqueue, getRedis } from "../../../../../../../../../lib/queue/client";
 
 interface RouteContext {
   params: Promise<{ orgId: string; projectId: string; deploymentId: string }>;
@@ -99,7 +100,16 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
         env: target.env,
         triggeredBy: auth.userId,
         codeSnapshot: target.codeSnapshot as any,
-        // TODO: enqueue to Cloudflare Queue
+      },
+    });
+
+    // Enqueue job for background processing by @oneatlas/executor
+    await enqueue({
+      type: "deploy",
+      maxRetries: 3,
+      payload: {
+        deploymentId: rollback.id,
+        triggeredByUserId: auth.userId,
       },
     });
 
@@ -151,8 +161,13 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
       data: { status: "ROLLED_BACK", deployedAt: null, deployedUrl: null },
     });
 
-    // TODO: call Cloudflare Workers API to undeploy the worker
-    // await cfClient.workers.delete(deployment.cfWorkerName);
+    // Send command to @oneatlas/executor to stop the process immediately
+    try {
+      const redis = getRedis();
+      await redis.publish("executor:commands", JSON.stringify({ action: "stop", appId: projectId }));
+    } catch (e) {
+      console.warn("Failed to publish stop command to executor:", e);
+    }
 
     await createAuditLog({
       orgId,

@@ -20,6 +20,8 @@ import { requireOrgMember } from "../../../../../../../../lib/auth";
 import { ok, created, errorResponse } from "../../../../../../../../lib/response";
 import { createAuditLog } from "@oneatlas/db";
 
+import { enqueue } from "../../../../../../../../lib/queue/client";
+
 interface RouteContext {
   params: Promise<{ orgId: string; projectId: string }>;
 }
@@ -108,8 +110,15 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       },
     });
 
-    // TODO: Enqueue to Cloudflare Queue / BullMQ for actual build
-    // await deploymentQueue.add("deploy", { deploymentId: deployment.id });
+    // Enqueue job for background processing by @oneatlas/executor
+    await enqueue({
+      type: "deploy",
+      maxRetries: 3,
+      payload: {
+        deploymentId: deployment.id,
+        triggeredByUserId: auth.userId,
+      },
+    });
 
     await createAuditLog({
       orgId,
