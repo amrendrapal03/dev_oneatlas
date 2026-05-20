@@ -35,6 +35,8 @@ export function BuilderClient({ projectId }: BuilderClientProps) {
     streamLogs,
     generationResult,
     errorMessage,
+    previewUrl,
+    previewReady,
     setPrompt,
     setModel,
     setSseState,
@@ -42,6 +44,8 @@ export function BuilderClient({ projectId }: BuilderClientProps) {
     addLog,
     setGenerationResult,
     setErrorMessage,
+    setPreviewUrl,
+    setPreviewReady,
     abortController,
     setAbortController,
     resetBuilder
@@ -125,6 +129,9 @@ export function BuilderClient({ projectId }: BuilderClientProps) {
         } else if (event === "done") {
           setGenerationPhase("complete");
           addLog("done", `Completed with ${data.provider?.toUpperCase?.() ?? "AI"} ${data.model ? `(${data.model})` : ""}`);
+          if (data.previewUrl) {
+            setPreviewUrl(data.previewUrl);
+          }
         } else if (event === "error") {
           setSseState("error");
           setGenerationPhase("error");
@@ -246,25 +253,66 @@ export function BuilderClient({ projectId }: BuilderClientProps) {
           )}
         </div>
 
-        {/* Right column: Preview / Result */}
-        <div className="flex-1 bg-white rounded-xl border border-[#EDF1F6] shadow-sm flex flex-col overflow-hidden">
-          <div className="border-b border-gray-100 p-4 bg-gray-50 flex items-center justify-between">
-            <h3 className="font-semibold text-sm text-gray-700">Generated Output</h3>
-            {sseState === "completed" && (
-              <span className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded-full font-medium">Ready</span>
-            )}
-          </div>
-          <div className="flex-1 p-6 overflow-y-auto bg-gray-50">
-            {generationResult ? (
-              <pre className="text-xs bg-white p-4 rounded border border-gray-200 overflow-x-auto shadow-inner text-gray-800">
-                {JSON.stringify(generationResult, null, 2)}
-              </pre>
-            ) : (
-              <div className="h-full flex items-center justify-center text-gray-400 text-sm">
-                {sseState === "streaming" ? "Generation in progress..." : "No generated code yet. Enter a prompt and generate."}
+        {/* Right column: Preview and Output */}
+        <div className="flex-1 flex flex-col gap-6 min-w-0">
+          {/* Preview Panel */}
+          {sseState === "completed" && previewUrl ? (
+            <div className="flex-1 bg-white rounded-xl border border-[#EDF1F6] shadow-md flex flex-col overflow-hidden">
+              <div className="border-b border-gray-100 p-4 bg-gradient-to-r from-blue-50 to-indigo-50 flex items-center justify-between">
+                <h3 className="font-semibold text-sm text-gray-700">Live Preview</h3>
+                <a
+                  href={previewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs px-3 py-1.5 bg-white text-gray-700 border border-gray-200 rounded hover:bg-gray-50 transition-colors flex items-center gap-1"
+                >
+                  <span>↗</span> Open in new tab
+                </a>
               </div>
-            )}
-          </div>
+              <div className="flex-1 relative bg-gray-50 overflow-hidden">
+                {!previewReady && (
+                  <div className="absolute inset-0 bg-gray-100 flex items-center justify-center z-10">
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="w-8 h-8 border-3 border-gray-200 border-t-blue-500 rounded-full animate-spin" />
+                      <p className="text-sm text-gray-600 font-medium">Loading preview...</p>
+                    </div>
+                  </div>
+                )}
+                <iframe
+                  src={previewUrl}
+                  className="w-full h-full border-0"
+                  onLoad={() => setPreviewReady(true)}
+                  title="Live App Preview"
+                  sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-modals allow-top-navigation"
+                />
+              </div>
+            </div>
+          ) : sseState !== "completed" ? (
+            <div className="flex-1 bg-white rounded-xl border border-[#EDF1F6] shadow-sm flex items-center justify-center">
+              <div className="text-center text-gray-400">
+                <p className="text-sm">{sseState === "streaming" ? "Generating preview..." : "Generate to see live preview"}</p>
+              </div>
+            </div>
+          ) : (
+            <div className="flex-1 bg-white rounded-xl border border-[#EDF1F6] shadow-sm flex items-center justify-center">
+              <p className="text-sm text-gray-400">Preview unavailable</p>
+            </div>
+          )}
+
+          {/* Generated Output JSON */}
+          {generationResult && (
+            <div className="bg-white rounded-xl border border-[#EDF1F6] shadow-sm flex flex-col overflow-hidden h-48">
+              <div className="border-b border-gray-100 p-3 bg-gray-50 flex items-center justify-between">
+                <h3 className="font-semibold text-xs text-gray-700">Generated JSON</h3>
+                <span className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded-full font-medium">Ready</span>
+              </div>
+              <div className="flex-1 p-3 overflow-y-auto bg-gray-50">
+                <pre className="text-xs bg-white p-2 rounded border border-gray-200 overflow-x-auto shadow-inner text-gray-800">
+                  {JSON.stringify(generationResult, null, 2)}
+                </pre>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </main>

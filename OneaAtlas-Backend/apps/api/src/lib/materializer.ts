@@ -14,6 +14,7 @@ interface MaterializeResult {
   workspacePath: string;
   buildStatus: 'success' | 'failed';
   previewStartupStatus: 'success' | 'failed';
+  previewUrl?: string;
 }
 
 const runningProcesses = new Map<string, any>();
@@ -1058,5 +1059,6 @@ export default function Providers({ children }: { children: React.ReactNode }) {
     workspacePath,
     buildStatus,
     previewStartupStatus,
+    previewUrl: `http://localhost:${port}`,
   };
 }

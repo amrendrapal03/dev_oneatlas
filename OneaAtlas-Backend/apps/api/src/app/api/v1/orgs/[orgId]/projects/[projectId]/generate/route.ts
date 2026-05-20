@@ -281,7 +281,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
           send("status", { step: "materialize", message: "Starting workspace materialization..." });
 
           const appId = generatedCode.appId || projectId;
-          const { workspacePath, buildStatus, previewStartupStatus } = await materializeWorkspace(
+          const { workspacePath, buildStatus, previewStartupStatus, previewUrl } = await materializeWorkspace(
             appId,
             generatedCode.files as any[],
             (message: string) => {
@@ -302,6 +302,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
             workspacePath,
             buildStatus,
             previewStartupStatus,
+            previewUrl,
           });
           send("progress", { phase: "complete", completed: 10, total: 10 });
         } catch (err) {

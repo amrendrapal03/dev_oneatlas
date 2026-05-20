@@ -1,0 +1,35 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Todo {
+id String @id @default(cuid())
+createdAt DateTime @default(now())
+updatedAt DateTime @updatedAt
+tenantId String
+title String
+description String
+dueDate DateTime
+completed Boolean
+priority String
+
+  @@index([tenantId])
+  @@map("todos")
+}
+
+model User {
+id String @id @default(cuid())
+createdAt DateTime @default(now())
+updatedAt DateTime @updatedAt
+tenantId String
+email String @unique
+name String
+
+  @@index([tenantId])
+  @@map("users")
+}

@@ -19,6 +19,8 @@ interface BuilderState {
   errorMessage: string | null;
   
   previewDevice: "desktop" | "tablet" | "mobile";
+  previewUrl: string | null;
+  previewReady: boolean;
   
   setPrompt: (prompt: string) => void;
   setModel: (model: "FAST" | "SMART") => void;
@@ -32,6 +34,8 @@ interface BuilderState {
   setErrorMessage: (msg: string | null) => void;
   
   setPreviewDevice: (device: "desktop" | "tablet" | "mobile") => void;
+  setPreviewUrl: (url: string | null) => void;
+  setPreviewReady: (ready: boolean) => void;
   resetBuilder: () => void;
 }
 
@@ -48,6 +52,8 @@ export const useBuilderStore = create<BuilderState>((set) => ({
   errorMessage: null,
   
   previewDevice: "desktop",
+  previewUrl: null,
+  previewReady: false,
   
   setPrompt: (prompt) => set({ prompt }),
   setModel: (selectedModel) => set({ selectedModel }),
@@ -67,6 +73,8 @@ export const useBuilderStore = create<BuilderState>((set) => ({
   setErrorMessage: (errorMessage) => set({ errorMessage }),
   
   setPreviewDevice: (previewDevice) => set({ previewDevice }),
+  setPreviewUrl: (previewUrl) => set({ previewUrl }),
+  setPreviewReady: (previewReady) => set({ previewReady }),
   resetBuilder: () =>
     set({
       sseState: "idle",
@@ -75,5 +83,7 @@ export const useBuilderStore = create<BuilderState>((set) => ({
       generationResult: null,
       abortController: null,
       errorMessage: null,
+      previewUrl: null,
+      previewReady: false,
     }),
 }));

@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { auth } from '@clerk/nextjs/server';
+import { auth } from '@clerk/nextjs';
 
 export async function getTenantId(request: NextRequest): Promise<string> {
   try {
