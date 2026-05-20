@@ -22,11 +22,23 @@ export interface EntityAttribute {
   name: string;
   type: string;
   isRequired: boolean;
+  enumValues?: string[];
+  semanticType?: 'email' | 'password' | 'url' | 'phone' | 'date' | 'datetime' | 'currency' | 'status' | 'priority' | 'description' | 'boolean' | 'relation' | 'generic';
+  validation?: {
+    minLength?: number;
+    maxLength?: number;
+    pattern?: string;
+  };
+  displayLabel?: string;
+  placeholder?: string;
+  helperText?: string;
 }
 
 export interface EntityRelation {
   targetEntity: string;
   type: string;
+  displayName?: string;
+  description?: string;
 }
 
 export interface EntityNode {

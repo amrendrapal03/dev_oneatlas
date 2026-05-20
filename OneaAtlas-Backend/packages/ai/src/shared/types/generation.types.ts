@@ -14,7 +14,11 @@ export type UIComponentType =
   | 'Switch'
   | 'DatePicker'
   | 'Select'
-  | 'NumberInput';
+  | 'NumberInput'
+  | 'Combobox'
+  | 'Checkbox'
+  | 'Radio'
+  | 'Multiselect';
 
 export type GeneratedFileType =
   | 'page'
@@ -47,6 +51,12 @@ export interface FieldSchema {
   uiComponent: UIComponentType;
   isRelation?: boolean;
   relationTo?: string;
+  // Semantic metadata
+  semanticType?: string;
+  label?: string;
+  placeholder?: string;
+  helperText?: string;
+  description?: string;
 }
 
 export interface RelationSchema {

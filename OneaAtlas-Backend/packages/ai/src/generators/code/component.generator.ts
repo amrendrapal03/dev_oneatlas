@@ -3,6 +3,8 @@ import type {
   FieldSchema,
   GeneratedFile,
 } from '../../shared/types/generation.types';
+import { uxCopy } from '../shared/ux-copy.helper';
+import { enumRenderer } from '../shared/enum-renderer';
 
 const EXCLUDED_FIELDS = [
   'id',
@@ -11,7 +13,14 @@ const EXCLUDED_FIELDS = [
   'tenantId',
 ];
 
+/**
+ * Generate semantic form field JSX with intelligent enum rendering
+ */
 const renderField = (field: FieldSchema): string => {
+  const label = field.label || uxCopy.toTitleCase(field.name);
+  const placeholder = field.placeholder || `Enter ${label.toLowerCase()}...`;
+  const helperText = field.helperText ? `<FormDescription>${field.helperText}</FormDescription>` : '';
+
   switch (field.uiComponent) {
     case 'Textarea':
       return `
@@ -20,10 +29,15 @@ const renderField = (field: FieldSchema): string => {
   name="${field.name}"
   render={({ field }) => (
     <FormItem>
-      <FormLabel>${field.name}</FormLabel>
+      <FormLabel>${label}</FormLabel>
       <FormControl>
-        <Textarea rows={4} {...field} />
+        <Textarea 
+          placeholder="${placeholder}"
+          rows={4} 
+          {...field} 
+        />
       </FormControl>
+      ${helperText}
       <FormMessage />
     </FormItem>
   )}
@@ -36,8 +50,10 @@ const renderField = (field: FieldSchema): string => {
   name="${field.name}"
   render={({ field }) => (
     <FormItem className="flex items-center justify-between border rounded-lg p-4">
-      <FormLabel>${field.name}</FormLabel>
-
+      <div className="space-y-0.5">
+        <FormLabel>${label}</FormLabel>
+        ${helperText}
+      </div>
       <FormControl>
         <Switch
           checked={field.value}
@@ -55,10 +71,15 @@ const renderField = (field: FieldSchema): string => {
   name="${field.name}"
   render={({ field }) => (
     <FormItem>
-      <FormLabel>${field.name}</FormLabel>
+      <FormLabel>${label}</FormLabel>
       <FormControl>
-        <Input type="date" {...field} />
+        <Input 
+          type="date" 
+          placeholder="${placeholder}"
+          {...field} 
+        />
       </FormControl>
+      ${helperText}
       <FormMessage />
     </FormItem>
   )}
@@ -71,61 +92,113 @@ const renderField = (field: FieldSchema): string => {
   name="${field.name}"
   render={({ field }) => (
     <FormItem>
-      <FormLabel>${field.name}</FormLabel>
+      <FormLabel>${label}</FormLabel>
       <FormControl>
-        <Input type="number" {...field} />
+        <Input 
+          type="number" 
+          placeholder="${placeholder}"
+          ${field.semanticType === 'currency' ? 'step="0.01"' : ''}
+          {...field} 
+        />
       </FormControl>
+      ${helperText}
       <FormMessage />
     </FormItem>
   )}
 />`;
 
     case 'Select':
+      // Generate semantic enum options
+      const options = field.enumValues
+        ? enumRenderer.generateSelectOptions(field.enumValues, field.name)
+        : '<SelectItem value="">Select an option</SelectItem>';
+
       return `
 <FormField
   control={form.control}
   name="${field.name}"
   render={({ field }) => (
     <FormItem>
-      <FormLabel>${field.name}</FormLabel>
-
+      <FormLabel>${label}</FormLabel>
       <Select
         onValueChange={field.onChange}
         defaultValue={field.value}
       >
         <FormControl>
           <SelectTrigger>
-            <SelectValue placeholder="Select ${field.name}" />
+            <SelectValue placeholder="${placeholder}" />
           </SelectTrigger>
         </FormControl>
-
         <SelectContent>
-          <SelectItem value="option-1">
-            Option 1
-          </SelectItem>
-
-          <SelectItem value="option-2">
-            Option 2
-          </SelectItem>
+          ${options}
         </SelectContent>
       </Select>
-
+      ${helperText}
       <FormMessage />
     </FormItem>
   )}
 />`;
 
-    default:
+    case 'Combobox':
       return `
 <FormField
   control={form.control}
   name="${field.name}"
   render={({ field }) => (
     <FormItem>
-      <FormLabel>${field.name}</FormLabel>
+      <FormLabel>${label}</FormLabel>
+      <Popover>
+        <PopoverTrigger asChild>
+          <FormControl>
+            <Button
+              variant="outline"
+              role="combobox"
+              className="w-full justify-between"
+            >
+              {field.value ? field.value : '${placeholder}'}
+              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+            </Button>
+          </FormControl>
+        </PopoverTrigger>
+        <PopoverContent className="w-full p-0">
+          <Command>
+            <CommandInput placeholder="Search..." />
+            <CommandEmpty>No options found.</CommandEmpty>
+            <CommandGroup>
+              {/* Populate with dynamic options */}
+            </CommandGroup>
+          </Command>
+        </PopoverContent>
+      </Popover>
+      ${helperText}
+      <FormMessage />
+    </FormItem>
+  )}
+/>`;
+
+    default:
+      // Intelligent input type based on semantic type
+      let inputType = 'text';
+      if (field.semanticType === 'email') inputType = 'email';
+      if (field.semanticType === 'password') inputType = 'password';
+      if (field.semanticType === 'url') inputType = 'url';
+      if (field.semanticType === 'phone') inputType = 'tel';
+
+      return `
+<FormField
+  control={form.control}
+  name="${field.name}"
+  render={({ field }) => (
+    <FormItem>
+      <FormLabel>${label}</FormLabel>
       <FormControl>
-        <Input type="text" {...field} />
+        <Input 
+          type="${inputType}" 
+          placeholder="${placeholder}"
+          {...field} 
+        />
       </FormControl>
+      ${helperText}
       <FormMessage />
     </FormItem>
   )}
@@ -140,6 +213,8 @@ export const generateComponent = (
     (field) => !EXCLUDED_FIELDS.includes(field.name),
   );
 
+  const buttonText = uxCopy.generateButtonText('save', entity.name);
+
   return {
     filePath: `components/${entity.nameSlug}/${entity.name}Form.tsx`,
     fileType: 'component',
@@ -147,10 +222,12 @@ export const generateComponent = (
     content: `'use client';
 
 import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -160,7 +237,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-
+import { Button } from '@/components/ui/button';
 import {
   Select,
   SelectContent,
@@ -168,15 +245,29 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+} from '@/components/ui/command';
+import { ChevronsUpDown } from 'lucide-react';
 
 export interface ${entity.name}FormProps {
   defaultValues?: Partial<Record<string, unknown>>;
-  onSubmit: (data: unknown) => void;
+  onSubmit: (data: unknown) => Promise<void>;
+  isLoading?: boolean;
 }
 
 export function ${entity.name}Form({
   defaultValues,
   onSubmit,
+  isLoading = false,
 }: ${entity.name}FormProps) {
   const form = useForm({
     defaultValues,
@@ -190,12 +281,13 @@ export function ${entity.name}Form({
       >
         ${editableFields.map(renderField).join('\n')}
 
-        <button
+        <Button
           type="submit"
-          className="bg-black text-white px-4 py-2 rounded-md"
+          disabled={isLoading || form.formState.isSubmitting}
+          className="w-full"
         >
-          Save ${entity.name}
-        </button>
+          {isLoading ? 'Saving...' : '${buttonText}'}
+        </Button>
       </form>
     </Form>
   );

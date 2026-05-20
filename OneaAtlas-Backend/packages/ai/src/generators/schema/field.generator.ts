@@ -1,16 +1,13 @@
-import type { Entity } from '../../shared/types/app-understanding.types';
+import type { Entity, EntityAttribute } from '../../shared/types/app-understanding.types';
 
 import type {
   FieldSchema,
   PrismaFieldType,
   UIComponentType,
 } from '../../shared/types/generation.types';
-
-interface FieldRule {
-  patterns: RegExp[];
-  prismaType: PrismaFieldType;
-  uiComponent: UIComponentType;
-}
+import { fieldSemantics } from '../shared/field-semantics';
+import { uxCopy } from '../shared/ux-copy.helper';
+import { enumRenderer } from '../shared/enum-renderer';
 
 const BASE_FIELDS: FieldSchema[] = [
   {
@@ -20,6 +17,8 @@ const BASE_FIELDS: FieldSchema[] = [
     isId: true,
     defaultValue: 'cuid()',
     uiComponent: 'Input',
+    label: 'ID',
+    placeholder: 'Auto-generated',
   },
   {
     name: 'createdAt',
@@ -27,56 +26,24 @@ const BASE_FIELDS: FieldSchema[] = [
     isRequired: true,
     defaultValue: 'now()',
     uiComponent: 'DatePicker',
+    label: 'Created At',
+    placeholder: 'Auto-generated',
   },
   {
     name: 'updatedAt',
     prismaType: 'DateTime',
     isRequired: true,
     uiComponent: 'DatePicker',
+    label: 'Updated At',
+    placeholder: 'Auto-generated',
   },
   {
     name: 'tenantId',
     prismaType: 'String',
     isRequired: true,
     uiComponent: 'Input',
-  },
-];
-
-const FIELD_RULES: FieldRule[] = [
-  {
-    patterns: [/email/i, /url/i, /website/i],
-    prismaType: 'String',
-    uiComponent: 'Input',
-  },
-  {
-    patterns: [/description/i, /notes/i, /bio/i, /content/i, /body/i],
-    prismaType: 'String',
-    uiComponent: 'Textarea',
-  },
-  {
-    patterns: [/price/i, /amount/i, /salary/i, /cost/i, /revenue/i],
-    prismaType: 'Float',
-    uiComponent: 'NumberInput',
-  },
-  {
-    patterns: [/count/i, /quantity/i, /age/i, /year/i, /reorder/i, /threshold/i, /capacity/i],
-    prismaType: 'Int',
-    uiComponent: 'NumberInput',
-  },
-  {
-    patterns: [/^is[A-Z]/, /^is[a-z]/],
-    prismaType: 'Boolean',
-    uiComponent: 'Switch',
-  },
-  {
-    patterns: [/createdAt/i, /updatedAt/i, /date/i, /At$/],
-    prismaType: 'DateTime',
-    uiComponent: 'DatePicker',
-  },
-  {
-    patterns: [/status/i, /type/i, /category/i, /priority/i],
-    prismaType: 'String',
-    uiComponent: 'Select',
+    label: 'Tenant ID',
+    placeholder: 'Auto-generated',
   },
 ];
 
@@ -90,65 +57,100 @@ const BUSINESS_DEFAULT_FIELDS: Record<string, string[]> = {
   project: ['name', 'description', 'status', 'startDate', 'endDate'],
 };
 
-const DEFAULT_FIELD_CONFIG = {
-  prismaType: 'String' as PrismaFieldType,
-  uiComponent: 'Input' as UIComponentType,
-};
-
-function resolveFieldConfig(
+/**
+ * Build field schema with semantic intelligence
+ * Uses field name patterns and explicit semantic metadata
+ */
+function buildFieldSchema(
   fieldName: string,
-): typeof DEFAULT_FIELD_CONFIG {
-  for (const rule of FIELD_RULES) {
-    const matched = rule.patterns.some((pattern) =>
-      pattern.test(fieldName),
-    );
+  attribute?: EntityAttribute,
+): FieldSchema {
+  // Create a temporary attribute for analysis if not provided
+  const attr: EntityAttribute = attribute || {
+    name: fieldName,
+    type: 'string',
+    isRequired: true,
+  };
 
-    if (matched) {
-      return {
-        prismaType: rule.prismaType,
-        uiComponent: rule.uiComponent,
-      };
-    }
+  // Analyze semantic type and component
+  const analysis = fieldSemantics.analyze(attr);
+
+  // Generate UX copy
+  const copy = uxCopy.generateCopyForField(fieldName, analysis.semanticType);
+
+  // Handle enums intelligently
+  let enumValues = attr.enumValues;
+  if (!enumValues && analysis.isEnumField) {
+    enumValues = enumRenderer.inferEnumValuesFromSemantic(analysis.semanticType);
   }
 
-  return DEFAULT_FIELD_CONFIG;
-}
+  // Determine validation rules
+  const validationRules = fieldSemantics.getValidationRules(attr);
 
-function buildFieldSchema(fieldName: string): FieldSchema {
-  const config = resolveFieldConfig(fieldName);
-
-  return {
+  // Build the field schema with semantic metadata
+  const schema: FieldSchema = {
     name: fieldName,
-    prismaType: config.prismaType,
-    uiComponent: config.uiComponent,
-    isRequired: true,
-    isUnique: /email/i.test(fieldName),
-    minLength: config.prismaType === 'String' ? 1 : undefined,
-    maxLength: /description|notes|content|body/i.test(fieldName) ? 2000 : undefined,
-    enumValues: /status/i.test(fieldName)
-      ? ['active', 'draft', 'archived']
-      : /priority/i.test(fieldName)
-        ? ['low', 'medium', 'high']
-        : undefined,
+    prismaType: analysis.prismaType as PrismaFieldType,
+    uiComponent: analysis.uiComponent,
+    isRequired: attr.isRequired ?? true,
+    isUnique: /email/i.test(fieldName) || attr.validation?.pattern === 'unique',
+    minLength: attr.validation?.minLength ?? (analysis.prismaType === 'String' ? 1 : undefined),
+    maxLength:
+      attr.validation?.maxLength ??
+      (/description|notes|content|body/i.test(fieldName) ? 2000 : undefined),
+    enumValues,
+    // NEW: Semantic metadata
+    semanticType: analysis.semanticType,
+    label: copy.label,
+    placeholder: copy.placeholder,
+    helperText: copy.helperText || uxCopy.generateHelperText(copy.label, analysis.semanticType),
+    description: attr.helperText || uxCopy.generateFieldDescription(fieldName),
   };
+
+  return schema;
 }
 
+/**
+ * Generate fields for an entity using semantic analysis
+ */
 export function generateFields(entity: Entity): FieldSchema[] {
   const entityKey = entity.name.toLowerCase();
   const inferredDefaults = Object.entries(BUSINESS_DEFAULT_FIELDS)
     .find(([pattern]) => entityKey.includes(pattern))?.[1] ?? [];
 
-  const fieldNames = [
-    ...(entity.fields || []),
-    ...((entity.attributes || []).map((a: any) => a.name)),
-    ...inferredDefaults,
-  ];
+  // Collect field definitions with semantic metadata
+  const fieldDefinitions: Array<{ name: string; attribute?: EntityAttribute }> = [];
 
-  const uniqueFieldNames = Array.from(
-    new Set(fieldNames.filter(Boolean).filter((name) => !BASE_FIELDS.some((field) => field.name === name))),
-  );
+  // Add from entity.attributes (these have semantic metadata)
+  if (entity.attributes) {
+    for (const attr of entity.attributes) {
+      fieldDefinitions.push({
+        name: attr.name,
+        attribute: attr,
+      });
+    }
+  }
 
-  const generatedFields = uniqueFieldNames.map(buildFieldSchema);
+  // Add from entity.fields (simple names)
+  if (entity.fields) {
+    for (const fieldName of entity.fields) {
+      if (!fieldDefinitions.some((f) => f.name === fieldName)) {
+        fieldDefinitions.push({ name: fieldName });
+      }
+    }
+  }
+
+  // Add inferred defaults
+  for (const fieldName of inferredDefaults) {
+    if (!fieldDefinitions.some((f) => f.name === fieldName)) {
+      fieldDefinitions.push({ name: fieldName });
+    }
+  }
+
+  // Filter out system fields and convert to FieldSchema
+  const generatedFields = fieldDefinitions
+    .filter((f) => !BASE_FIELDS.some((bf) => bf.name === f.name))
+    .map((f) => buildFieldSchema(f.name, f.attribute));
 
   return [...BASE_FIELDS, ...generatedFields];
 }
