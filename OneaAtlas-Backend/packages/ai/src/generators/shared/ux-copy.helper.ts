@@ -31,7 +31,7 @@ const SEMANTIC_COPY: Record<string, Partial<CopySet>> = {
   email: {
     label: 'Email',
     placeholder: 'Enter your email address',
-    helperText: 'We'll use this to contact you',
+    helperText: "We'll use this to contact you",
   },
   password: {
     label: 'Password',
