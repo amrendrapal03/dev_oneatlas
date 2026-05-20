@@ -13,45 +13,71 @@ import { useBuilderStore } from "@/store/useBuilderStore";
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { orgId, getToken } = useAuth();
-  const { setActiveOrgId } = useAuthStore();
+  const { isLoaded, orgId, getToken } = useAuth();
+  const { activeOrgId, setActiveOrgId } = useAuthStore();
   const { projects, setProjects, addProject } = useProjectStore();
   
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [prompt, setPrompt] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Sync orgId with Zustand
+  // Temporary Org Diagnostics
   useEffect(() => {
-    setActiveOrgId(orgId || null);
-  }, [orgId, setActiveOrgId]);
+    if (isLoaded) {
+      console.log("[dashboard] Clerk orgId:", orgId);
+      console.log("[dashboard] Zustand activeOrgId:", activeOrgId);
+      if (typeof window !== "undefined") {
+        console.log("[dashboard] window.Clerk active org:", (window as any).Clerk?.organization?.id);
+      }
+    }
+  }, [isLoaded, orgId, activeOrgId]);
+
+  // Sync Clerk active org with Zustand store
+  useEffect(() => {
+    if (!isLoaded) return;
+
+    if (activeOrgId !== (orgId || null)) {
+      console.log(`[dashboard] Syncing stale Zustand orgId (${activeOrgId}) to Clerk orgId (${orgId})`);
+      setActiveOrgId(orgId || null);
+      setProjects([]); // Clear projects list to prevent stale visual flash
+    }
+  }, [isLoaded, orgId, activeOrgId, setActiveOrgId, setProjects]);
 
   // Fetch projects on mount or org switch
   useEffect(() => {
     async function fetchProjects() {
+      if (!isLoaded) return;
+
       if (!orgId) {
         setProjects([]);
         setLoading(false);
         return;
       }
+
       setLoading(true);
+      setError(null);
       try {
         const token = await getToken();
-        if (token) {
-          const data = await getProjects(orgId, token);
-          setProjects(data);
+        if (!token) {
+          setError("AUTH_FAILURE");
+          setLoading(false);
+          return;
         }
+        const data = await getProjects(orgId, token);
+        setProjects(data);
       } catch (err) {
         console.error("Failed to load projects", err);
+        setError("FETCH_FAILURE");
       } finally {
         setLoading(false);
       }
     }
     fetchProjects();
-  }, [orgId, getToken, setProjects]);
+  }, [isLoaded, orgId, getToken, setProjects]);
 
   // Handle pending generation prompt from landing page
   useEffect(() => {
@@ -172,6 +198,16 @@ export default function DashboardPage() {
 
             {loading ? (
               <div className="text-center py-12 text-gray-500">Loading projects...</div>
+            ) : error === "AUTH_FAILURE" ? (
+              <div className="text-center py-20 bg-white rounded-xl border border-red-200 shadow-sm">
+                <p className="text-red-500 font-semibold mb-2">Authentication error</p>
+                <p className="text-gray-500 text-sm">Failed to retrieve an authorization session. Please try logging in again.</p>
+              </div>
+            ) : error === "FETCH_FAILURE" ? (
+              <div className="text-center py-20 bg-white rounded-xl border border-red-200 shadow-sm">
+                <p className="text-red-500 font-semibold mb-2">Projects fetch failed</p>
+                <p className="text-gray-500 text-sm">We couldn't reach the server. Please check your network connection.</p>
+              </div>
             ) : projects.length === 0 ? (
               <div className="text-center py-20 bg-white rounded-xl border border-dashed border-gray-300">
                 <p className="text-gray-500 mb-4">No projects found in this organization.</p>

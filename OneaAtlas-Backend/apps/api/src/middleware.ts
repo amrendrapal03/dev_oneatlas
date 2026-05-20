@@ -5,12 +5,13 @@
 // Replaces the original middleware.ts completely.
 // =============================================================================
 
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { clerkMiddleware, createRouteMatcher, createClerkClient } from "@clerk/nextjs/server";
 import { NextResponse, type NextRequest } from "next/server";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { RATE_LIMITS } from "@oneatlas/shared";
 import { extractBearerToken, verifyApiKey } from "./lib/apiKeys";
+import { withCors } from "./lib/cors";
 
 // ── Route matchers ────────────────────────────────────────────────────────────
 
@@ -92,6 +93,8 @@ function log(fields: Record<string, unknown>) {
   console.log(JSON.stringify({ ts: new Date().toISOString(), ...fields }));
 }
 
+
+
 // ── Middleware ────────────────────────────────────────────────────────────────
 
 export default clerkMiddleware(async (auth, req: NextRequest) => {
@@ -102,13 +105,20 @@ export default clerkMiddleware(async (auth, req: NextRequest) => {
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set("x-request-id", requestId);
 
+  // Temporary diagnostics as requested
+  const originHeader = req.headers.get("origin");
+  const hasAuthHeader = req.headers.has("Authorization");
+  console.log(`[middleware] Incoming request: method=${req.method} path=${req.nextUrl.pathname} origin=${originHeader} hasAuthHeader=${hasAuthHeader}`);
+
   // ── Preflight CORS checks ──────────────────────────────────────────────────
   if (req.method === "OPTIONS") {
+    const origin = req.headers.get("origin") ?? "*";
     return new NextResponse(null, {
       status: 200,
       headers: {
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Credentials": "true",
+        "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type, Authorization, x-request-id",
         "Access-Control-Max-Age": "86400",
       },
@@ -154,14 +164,79 @@ export default clerkMiddleware(async (auth, req: NextRequest) => {
       res.headers.set("x-request-id", requestId);
       return res;
     } catch {
-      return NextResponse.json(
-        { success: false, error: { code: "UNAUTHORIZED", message: "Invalid API key", status: 401 } },
-        { status: 401 }
+      return withCors(
+        NextResponse.json(
+          { success: false, error: { code: "UNAUTHORIZED", message: "Invalid API key", status: 401 } },
+          { status: 401 }
+        ),
+        req.headers.get("origin") ?? undefined
       );
     }
   }
 
-  // Require valid Clerk session for all /api/v1/* routes
+  // ── Clerk JWT Bearer token (cross-origin web app → API) ──────────────────
+  // When the web app runs on a different port/origin, Clerk session cookies
+  // are not forwarded. The frontend sends getToken() result as a Bearer JWT.
+  // We verify it directly using Clerk's SDK and inject the session into headers.
+  if (bearerToken && !bearerToken.startsWith("oa_")) {
+    try {
+      const clerkClient = createClerkClient({
+        secretKey: process.env.CLERK_SECRET_KEY,
+        publishableKey: process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
+      });
+
+      const requestState = await clerkClient.authenticateRequest(req, {
+        jwtKey: process.env.CLERK_JWT_KEY,
+        authorizedParties: [
+          "http://localhost:3000",
+          "http://localhost:3001",
+          "http://127.0.0.1:3000",
+          "http://127.0.0.1:3001",
+          process.env.NEXT_PUBLIC_APP_URL,
+          process.env.NEXT_PUBLIC_API_URL,
+        ].filter(Boolean) as string[],
+      });
+
+      if (requestState.status === "signed-in" && requestState.toAuth().userId) {
+        const resolvedAuth = requestState.toAuth();
+        // Inject clerk session data into headers so auth() in route handlers resolves
+        requestHeaders.set("x-clerk-user-id", resolvedAuth.userId!);
+        requestHeaders.set("x-clerk-org-id", resolvedAuth.orgId ?? "");
+        requestHeaders.set("x-clerk-org-role", resolvedAuth.orgRole ?? "");
+        requestHeaders.set("x-clerk-org-slug", resolvedAuth.orgSlug ?? "");
+        requestHeaders.set("x-auth-type", "clerk-jwt");
+
+        log({
+          requestId,
+          method: req.method,
+          path: req.nextUrl.pathname,
+          authType: "clerk-jwt",
+          clerkUserId: resolvedAuth.userId,
+          orgId: resolvedAuth.orgId,
+          latencyMs: Date.now() - startMs,
+        });
+
+        // Forward Clerk's internal auth headers so auth() resolves in route handlers
+        requestState.headers.forEach((value: string, key: string) => {
+          requestHeaders.set(key, value);
+        });
+
+        const res = NextResponse.next({ request: { headers: requestHeaders } });
+        res.headers.set("x-request-id", requestId);
+
+        // Also set on response headers so cookies/session updates propagate back to client
+        requestState.headers.forEach((value: string, key: string) => {
+          res.headers.set(key, value);
+        });
+        return res;
+      }
+    } catch (err) {
+      console.error("[middleware] Clerk JWT verification failed:", err);
+      // Fall through to cookie-based auth check
+    }
+  }
+
+  // Require valid Clerk session for all /api/v1/* routes (cookie-based, same-origin)
   const session = await auth();
   if (!session.userId) {
     log({
@@ -171,9 +246,12 @@ export default clerkMiddleware(async (auth, req: NextRequest) => {
       status: 401,
       latencyMs: Date.now() - startMs,
     });
-    return NextResponse.json(
-      { success: false, error: { code: "UNAUTHORIZED", message: "No valid session", status: 401 } },
-      { status: 401 }
+    return withCors(
+      NextResponse.json(
+        { success: false, error: { code: "UNAUTHORIZED", message: "No valid session", status: 401 } },
+        { status: 401 }
+      ),
+      req.headers.get("origin") ?? undefined
     );
   }
 
@@ -205,25 +283,28 @@ export default clerkMiddleware(async (auth, req: NextRequest) => {
           latencyMs: Date.now() - startMs,
         });
 
-        return NextResponse.json(
-          {
-            success: false,
-            error: {
-              code: "RATE_LIMIT_EXCEEDED",
-              message: "Too many requests. Please slow down.",
+        return withCors(
+          NextResponse.json(
+            {
+              success: false,
+              error: {
+                code: "RATE_LIMIT_EXCEEDED",
+                message: "Too many requests. Please slow down.",
+                status: 429,
+                retryAfter: Math.ceil((reset - Date.now()) / 1000),
+              },
+            },
+            {
               status: 429,
-              retryAfter: Math.ceil((reset - Date.now()) / 1000),
-            },
-          },
-          {
-            status: 429,
-            headers: {
-              "X-RateLimit-Limit": String(limit),
-              "X-RateLimit-Remaining": String(remaining),
-              "X-RateLimit-Reset": String(reset),
-              "Retry-After": String(Math.ceil((reset - Date.now()) / 1000)),
-            },
-          }
+              headers: {
+                "X-RateLimit-Limit": String(limit),
+                "X-RateLimit-Remaining": String(remaining),
+                "X-RateLimit-Reset": String(reset),
+                "Retry-After": String(Math.ceil((reset - Date.now()) / 1000)),
+              },
+            }
+          ),
+          req.headers.get("origin") ?? undefined
         );
       }
     }
@@ -233,13 +314,19 @@ export default clerkMiddleware(async (auth, req: NextRequest) => {
   const res = NextResponse.next({ request: { headers: requestHeaders } });
   res.headers.set("x-request-id", requestId);
 
+  // CORS headers — allow the web app origin to read responses
+  const origin = req.headers.get("origin") ?? "*";
+  res.headers.set("Access-Control-Allow-Origin", origin);
+  res.headers.set("Access-Control-Allow-Credentials", "true");
+  res.headers.set("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+  res.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, x-request-id");
+
   // Log after headers are set — latency includes rate-limit check
   log({
     requestId,
     clerkUserId: session.userId,
     method: req.method,
     path: req.nextUrl.pathname,
-    // orgId extracted from URL if present
     orgId: req.nextUrl.pathname.match(/\/orgs\/([^/]+)/)?.[1],
     latencyMs: Date.now() - startMs,
   });

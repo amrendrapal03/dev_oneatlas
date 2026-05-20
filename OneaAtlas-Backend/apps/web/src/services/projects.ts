@@ -1,54 +1,57 @@
 import { Project, ApiResponse } from "@/types";
+import { apiFetch } from "./api";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api/v1";
-
-export async function getProjects(orgId: string, token: string): Promise<Project[]> {
-  const res = await fetch(`${API_URL}/orgs/${orgId}/projects`, {
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-  });
-  if (!res.ok) throw new Error("Failed to fetch projects");
-  const data = await res.json();
-  
-  // Handle both flat arrays and paginated { data: Project[], meta: ... } response shapes
-  if (Array.isArray(data.data)) {
-    return data.data;
-  } else if (data.data && Array.isArray(data.data.data)) {
-    return data.data.data;
+export async function getProjects(orgId: string, token?: string): Promise<Project[]> {
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
   }
-  
+
+  const json = await apiFetch<any>(`/orgs/${orgId}/projects`, {
+    headers,
+  });
+
+  // Response shape: { success: true, data: { data: Project[], pagination: {...} } }
+  if (json?.data?.data && Array.isArray(json.data.data)) {
+    return json.data.data;
+  }
+  // Flat array fallback
+  if (Array.isArray(json?.data)) {
+    return json.data;
+  }
+
   return [];
 }
 
 // POST create project
 export async function createProject(
   orgId: string,
-  token: string,
-  payload: Pick<Project, "name" | "description" | "prompt" | "type">
+  token?: string,
+  payload?: Pick<Project, "name" | "description" | "prompt" | "type">
 ): Promise<Project> {
-  const res = await fetch(`${API_URL}/orgs/${orgId}/projects`, {
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const json = await apiFetch<ApiResponse<Project>>(`/orgs/${orgId}/projects`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
+    headers,
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error("Failed to create project");
-  const data: ApiResponse<Project> = await res.json();
-  return data.data;
+
+  return json.data;
 }
 
 // DELETE project
-export async function deleteProject(orgId: string, projectId: string, token: string): Promise<void> {
-  const res = await fetch(`${API_URL}/orgs/${orgId}/projects/${projectId}`, {
+export async function deleteProject(orgId: string, projectId: string, token?: string): Promise<void> {
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  await apiFetch<void>(`/orgs/${orgId}/projects/${projectId}`, {
     method: "DELETE",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
+    headers,
   });
-  if (!res.ok) throw new Error("Failed to delete project");
 }

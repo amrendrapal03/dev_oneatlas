@@ -5,8 +5,9 @@
 // =============================================================================
 
 import { auth } from "@clerk/nextjs/server";
+import { headers } from "next/headers";
 import { prisma } from "@oneatlas/db";
-import { UnauthorizedError, ForbiddenError, NotFoundError } from "@oneatlas/shared";
+import { UnauthorizedError, ForbiddenError } from "@oneatlas/shared";
 import type { UserRole } from "@oneatlas/db";
 
 export interface AuthContext {
@@ -21,7 +22,15 @@ export interface AuthContext {
  * Throws UnauthorizedError if no valid session.
  */
 export async function requireAuth() {
-  const { userId: clerkUserId } = await auth();
+  // Primary: Clerk cookie-based session (same-origin)
+  const { userId: clerkUserIdFromSession } = await auth();
+
+  // Fallback: x-clerk-user-id header injected by middleware for cross-origin
+  // Bearer JWT requests (e.g. web app on :3000 calling API on :3001)
+  const reqHeaders = await headers();
+  const clerkUserIdFromHeader = reqHeaders.get("x-clerk-user-id");
+
+  const clerkUserId = clerkUserIdFromSession ?? clerkUserIdFromHeader;
 
   if (!clerkUserId) {
     throw new UnauthorizedError("No valid session found");
@@ -32,28 +41,45 @@ export async function requireAuth() {
     select: { id: true, status: true, email: true },
   });
 
-  // Auto-onboarding fallback for local development & new Clerk apps
+  // Auto-onboarding: create DB user on first login
   if (!user) {
     try {
-      const { currentUser } = await import("@clerk/nextjs/server");
-      const clerkUser = await currentUser();
+      const { createClerkClient } = await import("@clerk/nextjs/server");
+      const clerkClient = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
+      const clerkUser = await clerkClient.users.getUser(clerkUserId);
+
       if (clerkUser) {
         const email = clerkUser.emailAddresses[0]?.emailAddress ?? `${clerkUserId}@oneatlas.dev`;
-        user = await prisma.user.create({
-          data: {
-            clerkId: clerkUserId,
-            email,
-            name: `${clerkUser.firstName ?? ""} ${clerkUser.lastName ?? ""}`.trim() || "User",
-            avatarUrl: clerkUser.imageUrl,
-            status: "ACTIVE",
-          },
+        
+        // Find existing user by email to prevent unique constraint violation (e.g. environment/keys switch)
+        const existingUser = await prisma.user.findFirst({
+          where: { email },
           select: { id: true, status: true, email: true },
         });
+
+        if (existingUser) {
+          user = await prisma.user.update({
+            where: { id: existingUser.id },
+            data: { clerkId: clerkUserId },
+            select: { id: true, status: true, email: true },
+          });
+        } else {
+          user = await prisma.user.create({
+            data: {
+              clerkId: clerkUserId,
+              email,
+              name: `${clerkUser.firstName ?? ""} ${clerkUser.lastName ?? ""}`.trim() || "User",
+              avatarUrl: clerkUser.imageUrl,
+              status: "ACTIVE",
+            },
+            select: { id: true, status: true, email: true },
+          });
+        }
       } else {
-        throw new UnauthorizedError("Clerk user details not found");
+        throw new UnauthorizedError("Clerk user not found");
       }
     } catch (err) {
-      console.error("[Auto-Onboarding] Failed to auto-create user:", err);
+      console.error("[Auto-Onboarding] Failed to create or link user:", err);
       throw new UnauthorizedError("User not found. Please complete onboarding.");
     }
   }
@@ -75,13 +101,23 @@ export async function requireOrgMember(
   minimumRole?: UserRole
 ) {
   const { user, clerkUserId } = await requireAuth();
+
+  // Read session from either Clerk's auth() or the injected headers (cross-origin)
   const session = await auth();
+  const reqHeaders = await headers();
+  const sessionOrgId   = session.orgId   ?? reqHeaders.get("x-clerk-org-id") ?? null;
+  const sessionOrgRole = session.orgRole  ?? reqHeaders.get("x-clerk-org-role") ?? null;
+  const sessionOrgSlug = session.orgSlug  ?? reqHeaders.get("x-clerk-org-slug") ?? null;
+
+  console.log(`[auth] requireOrgMember inputs: routeOrgId=${orgId} sessionOrgId=${sessionOrgId}`);
 
   // Try to find organization first by ID or Clerk ID
   const organization = await prisma.organization.findFirst({
     where: { OR: [{ id: orgId }, { clerkOrgId: orgId }] },
     select: { id: true },
   });
+
+  console.log(`[auth] requireOrgMember db lookup result: ${organization ? `found ID ${organization.id}` : "not found"}`);
 
   let membership = null;
   let resolvedOrgId = orgId;
@@ -95,12 +131,12 @@ export async function requireOrgMember(
   }
 
   // Auto-create Organization and OrgMember if Clerk session matches
-  if (!membership && session.orgId === orgId) {
+  if (!membership && sessionOrgId === orgId) {
     try {
       let dbOrg = organization;
       if (!dbOrg) {
-        const orgName = session.orgSlug ? session.orgSlug.toUpperCase() : "My Organization";
-        const slug = session.orgSlug ?? `org-${Date.now()}`;
+        const orgName = sessionOrgSlug ? sessionOrgSlug.toUpperCase() : "My Organization";
+        const slug = sessionOrgSlug ?? `org-${Date.now()}`;
         dbOrg = await prisma.organization.create({
           data: {
             clerkOrgId: orgId,
@@ -121,18 +157,12 @@ export async function requireOrgMember(
         "org:owner": "OWNER",
         "org:member": "MEMBER",
       };
-      const assignedRole: UserRole = roleMap[session.orgRole ?? ""] ?? "MEMBER";
+      const assignedRole: UserRole = roleMap[sessionOrgRole ?? ""] ?? "MEMBER";
 
       await prisma.orgMember.upsert({
         where: { orgId_userId: { orgId: dbOrg.id, userId: user.id } },
-        create: {
-          orgId: dbOrg.id,
-          userId: user.id,
-          role: assignedRole,
-        },
-        update: {
-          role: assignedRole,
-        },
+        create: { orgId: dbOrg.id, userId: user.id, role: assignedRole },
+        update: { role: assignedRole },
       });
 
       membership = { role: assignedRole };
