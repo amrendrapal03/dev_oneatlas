@@ -1,5 +1,9 @@
 import * as dotenv from 'dotenv';
 import * as path from 'path';
+
+// Load environment variables FIRST before any other imports that may read env
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+
 import { Redis } from '@upstash/redis';
 import { prisma } from '@oneatlas/db';
 import { ProcessRegistry } from './process.registry';
@@ -9,43 +13,60 @@ import { DbProvisioner } from './db.provisioner';
 import { ProxyRouter } from './proxy.router';
 import { CleanupSweeper } from './cleanup.sweeper';
 import { RuntimeEvent } from './types';
-
-// Load environment variables from OneaAtlas-Backend/.env
-dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+import { ErrorClassifier } from './error.classifier';
+import RepairEngine from './repair.engine';
+import RuntimeMonitor from './runtime.monitor';
+import TelemetryManager from './telemetry/telemetry.manager';
 
 const redis = new Redis({
   url: process.env.UPSTASH_REDIS_REST_URL || '',
   token: process.env.UPSTASH_REDIS_REST_TOKEN || ''
 });
 
+// Module-scoped component instances (assigned in main before use)
+let errorClassifier: ErrorClassifier;
+let repairEngine: RepairEngine;
+let telemetry: TelemetryManager;
+let runtimeMonitor: RuntimeMonitor;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MAIN ENTRY POINT
+// ─────────────────────────────────────────────────────────────────────────────
+
 async function main() {
   console.log('================================================================');
   console.log('                OneAtlas Execution Engine                       ');
   console.log('================================================================');
 
-  // Initialize Core Services
+  // Initialize core services
   const registry = new ProcessRegistry();
   const workspaceManager = new WorkspaceManager();
   const executor = new ProcessExecutor(registry, workspaceManager);
   const dbProvisioner = new DbProvisioner();
 
-  // Warm node_modules base template (this will execute pnpm install if needed)
+  // Initialize Stage 2 self-healing components
+  errorClassifier = new ErrorClassifier();
+  repairEngine = new RepairEngine();
+  telemetry = new TelemetryManager(prisma);
+  runtimeMonitor = new RuntimeMonitor(registry, executor);
+  runtimeMonitor.start();
+
+  // Warm node_modules base template (runs pnpm install if needed)
   workspaceManager.ensureBaseTemplateWarmed();
 
-  // Start HTTP reverse proxy router on port 3002
+  // Start HTTP reverse proxy on port 3002
   const proxyRouter = new ProxyRouter(registry, workspaceManager, executor, 3002);
   proxyRouter.start();
 
-  // Start Sweeper to cleanup idle / zombie processes
+  // Start cleanup sweeper for idle / zombie processes
   const sweeper = new CleanupSweeper(registry, workspaceManager);
   sweeper.start();
 
-  console.log('[Executor] Pulling build tasks from Redis queue:deploy...');
-  
-  // Start job polling loop
+  console.log('[Executor] Polling Redis queue:deploy for tasks...');
+
+  // ── WORKER LOOP ─────────────────────────────────────────────────────────────
   while (true) {
     try {
-      // Atomic dequeue using LMOVE
       const rawJob = await redis.lmove(
         'queue:deploy',
         'queue:deploy:processing',
@@ -54,22 +75,25 @@ async function main() {
       );
 
       if (!rawJob) {
-        // Queue is empty, pause briefly to save requests
         await new Promise((resolve) => setTimeout(resolve, 2000));
         continue;
       }
 
-      console.log('[Executor] Picked up deployment task:', JSON.stringify(rawJob));
+      console.log('[Executor] Dequeued task:', JSON.stringify(rawJob));
       const job = (typeof rawJob === 'string' ? JSON.parse(rawJob) : rawJob) as any;
       const { deploymentId } = job.payload;
 
       await processDeployment(deploymentId, executor, dbProvisioner, workspaceManager, registry, rawJob);
     } catch (loopError) {
-      console.error('[Executor] Error in worker polling loop:', loopError);
+      console.error('[Executor] Worker loop error:', loopError);
       await new Promise((resolve) => setTimeout(resolve, 5000));
     }
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DEPLOYMENT HANDLER
+// ─────────────────────────────────────────────────────────────────────────────
 
 async function processDeployment(
   deploymentId: string,
@@ -79,17 +103,18 @@ async function processDeployment(
   registry: ProcessRegistry,
   rawJob: any
 ) {
+  const startTime = Date.now();
   let logBuffer = '';
-  const appendLog = (source: 'stdout' | 'stderr' | 'system', line: string) => {
+
+  const appendLog = (source: 'stdout' | 'stderr' | 'system', line: string): void => {
     const formatted = `[${new Date().toISOString()}] [${source.toUpperCase()}] ${line}\n`;
     logBuffer += formatted;
     console.log(`[${deploymentId}] ${formatted.trim()}`);
   };
 
-  const publishEvent = async (event: RuntimeEvent, details?: any) => {
+  const publishEvent = async (event: RuntimeEvent, details?: any): Promise<void> => {
     const payload = JSON.stringify({ event, details, timestamp: new Date().toISOString() });
     await redis.publish(`events:deployment:${deploymentId}`, payload);
-    // Update deployment log in database dynamically
     await prisma.deployment.update({
       where: { id: deploymentId },
       data: { buildLog: logBuffer }
@@ -97,54 +122,52 @@ async function processDeployment(
   };
 
   try {
-    // 1. Fetch deployment details
+    // 1. Fetch deployment record
     const deployment = await prisma.deployment.findUnique({
       where: { id: deploymentId },
       include: { project: true }
     });
 
     if (!deployment) {
-      appendLog('stderr', `Deployment record ${deploymentId} not found in database.`);
+      appendLog('stderr', `Deployment ${deploymentId} not found.`);
       await redis.lrem('queue:deploy:processing', 1, rawJob);
       return;
     }
 
-    appendLog('system', `Starting compilation & deployment build for project: ${deployment.project.name}`);
+    appendLog('system', `Starting build for project: ${deployment.project.name}`);
 
-    // Update status to BUILDING
     await prisma.deployment.update({
       where: { id: deploymentId },
       data: { status: 'BUILDING', buildLog: logBuffer }
     });
 
-    // 2. Resolve code files
+    // 2. Resolve generated code
     const code = (deployment.codeSnapshot || deployment.project.generatedCode) as any;
-    if (!code || !code.files) {
-      throw new Error('No generated code source found on project or deployment snapshot.');
+    if (!code?.files) {
+      throw new Error('No generated code found on project or deployment snapshot.');
     }
 
-    const files = code.files;
     const appId = deployment.projectId;
     const dbSchema = `tenant_${appId.toLowerCase()}`;
 
-    // 3. Provision workspace directory & metadata
-    appendLog('system', 'Provisioning application sandbox workspace...');
+    // 3. Provision workspace
+    appendLog('system', 'Provisioning sandbox workspace...');
     const { workspacePath } = workspaceManager.provisionWorkspace(
       appId,
       deployment.id,
-      files,
+      code.files,
       dbSchema
     );
 
-    // 4. Provision database schema
+    // 4. Provision isolated DB schema
     await publishEvent('PRISMA_GENERATE_STARTED');
     const tenantDbUrl = await dbProvisioner.provision(appId, workspacePath, dbSchema, appendLog);
 
-    // 5. Run next compile build
+    // 5. Build the app
     const executorOptions = {
       appId,
       generationId: deployment.id,
-      port: 0, // Assigned dynamically at start time
+      port: 0,
       workspacePath,
       dbSchema,
       env: {
@@ -152,28 +175,86 @@ async function processDeployment(
         NEXT_PUBLIC_APP_ID: appId
       },
       onEvent: (event: RuntimeEvent, details: any) => publishEvent(event, details),
-      onLog: (source: 'stdout' | 'stderr' | 'system', line: string) => appendLog(source, line)
+      onLog: appendLog
     };
 
-    const buildSuccess = await executor.build(executorOptions);
+    let buildSuccess = await executor.build(executorOptions);
+
+    // ── SELF-HEALING REPAIR LOOP ───────────────────────────────────────────────
     if (!buildSuccess) {
-      throw new Error('Next.js build compilation failed. Check stdout/stderr logs.');
+      appendLog('system', 'Build failed. Starting self-healing repair pipeline...');
+
+      await prisma.deployment.update({
+        where: { id: deploymentId },
+        data: { status: 'REPAIRING' }
+      });
+
+      let diagnostics = errorClassifier.classify(logBuffer);
+      let repaired = false;
+      let repairCount = 0;
+
+      for (let iteration = 1; iteration <= 3; iteration++) {
+        appendLog('system', `[Repair] Iteration ${iteration}/3 — ${diagnostics.length} diagnostic(s) found.`);
+
+        const repairResult = await repairEngine.repair(workspacePath, diagnostics, iteration);
+
+        if (repairResult) {
+          appendLog('system', `[Repair] Applied: ${repairResult.step} (files: ${repairResult.filesChanged.join(', ')})`);
+          repairCount++;
+        } else {
+          appendLog('system', `[Repair] No repair strategy matched for current diagnostics.`);
+        }
+
+        // Update status to show retry in progress
+        await prisma.deployment.update({
+          where: { id: deploymentId },
+          data: { status: 'BUILD_RETRY' }
+        });
+
+        buildSuccess = await executor.build(executorOptions);
+
+        if (buildSuccess) {
+          appendLog('system', `[Repair] Build succeeded after ${iteration} repair iteration(s).`);
+          repaired = true;
+          break;
+        }
+
+        // Re-classify with fresh log output for next iteration
+        diagnostics = errorClassifier.classify(logBuffer);
+      }
+
+      if (!repaired) {
+        appendLog('stderr', '[Repair] Max repair iterations exhausted. Deployment failed.');
+
+        await prisma.deployment.update({
+          where: { id: deploymentId },
+          data: { status: 'FAILED', errorMessage: 'Build failed after 3 repair attempts.' }
+        });
+
+        await publishEvent('BUILD_FAILED', { error: 'Repair loop exhausted (3 iterations)' });
+
+        // Write aggregated failure telemetry
+        await telemetry.recordFailure(deploymentId, 'BUILD', logBuffer);
+        return;
+      }
     }
 
-    // Update status to DEPLOYING
+    // 6. Deploy — allocate port and start process
     await prisma.deployment.update({
       where: { id: deploymentId },
       data: { status: 'DEPLOYING', buildLog: logBuffer }
     });
 
-    // 6. Allocate runtime port and launch process
     const port = await registry.allocatePort();
     executorOptions.port = port;
 
-    appendLog('system', `Launching Next.js server runner on port ${port}...`);
+    appendLog('system', `Spawning Next.js runtime on port ${port}...`);
     await executor.start(executorOptions);
 
-    // 7. Update status to LIVE
+    // Register with runtime health monitor
+    runtimeMonitor.register(appId, executorOptions);
+
+    // 7. Mark LIVE
     const previewUrl = `http://${appId}.preview.localhost:3002`;
     await prisma.deployment.update({
       where: { id: deploymentId },
@@ -185,14 +266,19 @@ async function processDeployment(
       }
     });
 
-    appendLog('system', `Deployment successful. Live preview: ${previewUrl}`);
+    appendLog('system', `Deployment LIVE: ${previewUrl}`);
     await publishEvent('PREVIEW_READY', { url: previewUrl });
+
+    // Write aggregated success telemetry (single write at completion)
+    await telemetry.recordSuccess(deploymentId, {
+      buildDurationMs: Date.now() - startTime,
+      previewUptimeSec: 0
+    });
 
   } catch (error: any) {
     const errorMsg = error instanceof Error ? error.message : String(error);
-    appendLog('stderr', `Compilation build process failed: ${errorMsg}`);
-    
-    // Update status to FAILED
+    appendLog('stderr', `Fatal deployment error: ${errorMsg}`);
+
     await prisma.deployment.update({
       where: { id: deploymentId },
       data: {
@@ -203,15 +289,16 @@ async function processDeployment(
     });
 
     await publishEvent('BUILD_FAILED', { error: errorMsg });
+    await telemetry.recordFailure(deploymentId, 'RUNTIME', logBuffer);
 
   } finally {
-    // Remove job from processing list (acknowledge task completion)
     await redis.lrem('queue:deploy:processing', 1, rawJob);
   }
 }
 
-// Start runner
+// ─────────────────────────────────────────────────────────────────────────────
+
 main().catch((err) => {
-  console.error('Fatal startup error in Execution Engine:', err);
+  console.error('Fatal startup error:', err);
   process.exit(1);
 });

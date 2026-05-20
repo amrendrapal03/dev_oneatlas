@@ -11,6 +11,7 @@
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
+    "@oneatlas/ai": "workspace:*",
     "@oneatlas/db": "workspace:*",
     "@oneatlas/shared": "workspace:*",
     "@upstash/redis": "^1.38.0",

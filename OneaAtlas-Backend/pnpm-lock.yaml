@@ -31,7 +31,7 @@ importers:
     dependencies:
       '@clerk/nextjs':
         specifier: ^7.3.5
-        version: 7.3.5(next@15.5.18(@babel/core@7.29.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+        version: 7.3.5(next@15.5.18(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       '@oneatlas/ai':
         specifier: workspace:*
         version: link:../../packages/ai
@@ -81,6 +81,9 @@ importers:
 
   apps/executor:
     dependencies:
+      '@oneatlas/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@oneatlas/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -117,7 +120,7 @@ importers:
         version: 0.96.0(zod@4.4.3)
       '@clerk/nextjs':
         specifier: ^7.3.5
-        version: 7.3.5(next@15.5.18(@babel/core@7.29.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+        version: 7.3.5(next@15.5.18(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       '@google/genai':
         specifier: ^2.4.0
         version: 2.4.0(@modelcontextprotocol/sdk@1.29.0(zod@4.4.3))
@@ -5275,7 +5278,7 @@ snapshots:
       - react
       - react-dom
 
-  '@clerk/nextjs@7.3.5(next@15.5.18(@babel/core@7.29.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)':
+  '@clerk/nextjs@7.3.5(next@15.5.18(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)':
     dependencies:
       '@clerk/backend': 3.4.9(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       '@clerk/react': 6.6.4(react-dom@19.2.6(react@19.2.6))(react@19.2.6)

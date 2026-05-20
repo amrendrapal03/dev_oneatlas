@@ -54,7 +54,7 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
     }
 
     // Safety net: if stuck in an active state for too long, sync with CF
-    const isActive = ["BUILDING", "DEPLOYING"].includes(deployment.status);
+    const isActive = ["BUILDING", "DEPLOYING", "REPAIRING", "BUILD_RETRY"].includes(deployment.status);
     const ageMs = Date.now() - new Date(deployment.updatedAt).getTime();
 
     if (isActive && ageMs > STUCK_THRESHOLD_MS) {
@@ -66,10 +66,27 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
 
     const { project: _p, ...rest } = deployment;
 
+    // Human-readable label for each status the UI can display directly
+    const STATE_LABELS: Record<string, string> = {
+      QUEUED:          'Queued',
+      BUILDING:        'Building…',
+      DEPLOYING:       'Deploying…',
+      REPAIRING:       'Repairing errors…',
+      BUILD_RETRY:     'Retrying build…',
+      LIVE:            'Live',
+      FAILED:          'Failed',
+      ROLLED_BACK:     'Rolled back',
+      PROCESS_CRASHED: 'Process crashed',
+    };
+
     return ok({
       ...rest,
-      // Convenience flag for the frontend poller
-      isTerminal: ["LIVE", "FAILED", "ROLLED_BACK"].includes(deployment.status),
+      // true when no further status changes are expected
+      isTerminal: ["LIVE", "FAILED", "ROLLED_BACK", "PROCESS_CRASHED"].includes(deployment.status),
+      // true while the executor is actively working
+      isActive,
+      // friendly label for the UI
+      stateLabel: STATE_LABELS[deployment.status] ?? deployment.status,
     });
   } catch (error) {
     return errorResponse(error);
