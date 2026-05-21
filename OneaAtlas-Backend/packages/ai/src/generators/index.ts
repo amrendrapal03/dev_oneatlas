@@ -119,10 +119,10 @@ export class GenerationEngine {
 
     const appId = crypto.randomUUID();
     const generatedAt = new Date().toISOString();
-    const { generatedOutputValidator } = await import(
-      '../validation/compiler/generated-output.validator'
-    );
-    const validation = generatedOutputValidator.validateAndRepair({
+    
+    // Use centralized validation orchestrator for unified validation pipeline
+    const { validationOrchestrator } = await import('../validation/orchestrator/validation-orchestrator');
+    const validationResult = await validationOrchestrator.validate({
       appId,
       appName: understanding.appName,
       prismaSchema,
@@ -135,14 +135,14 @@ export class GenerationEngine {
     return {
       appId,
       appName: understanding.appName,
-      prismaSchema: validation.prismaSchema,
-      files: validation.files,
+      prismaSchema: validationResult.prismaSchema,
+      files: validationResult.files,
       routeConfig,
       entitySchemas,
       generatedAt,
       validation: {
-        valid: validation.valid,
-        issues: validation.issues,
+        valid: validationResult.valid,
+        issues: validationResult.issues,
       },
     };
   }
