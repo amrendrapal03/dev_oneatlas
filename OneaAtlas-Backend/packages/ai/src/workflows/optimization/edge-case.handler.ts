@@ -966,7 +966,6 @@ class EdgeCaseHandler {
         issues.push(...relationIssues);
       }
     }
-
     return issues;
   }
 
