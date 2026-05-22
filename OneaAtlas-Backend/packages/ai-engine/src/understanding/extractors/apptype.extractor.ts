@@ -1,6 +1,6 @@
 import { ModelRouter } from '../../gateway/router/model.router';
-import { ValidationOrchestrator } from '../../validation/orchestrator/validation.orchestrator';
-import { FAST_RETRY_CONFIG } from '../../validation/recovery/fallback.strategies';
+import { ValidationOrchestrator } from '@oneatlas/validation-engine';
+import { FAST_RETRY_CONFIG } from '@oneatlas/validation-engine';
 import { AppCategory } from '../detector/apptype.detector';
 import { resolveCategory } from '../normalizer/category.normalizer';
 import { z } from 'zod';
@@ -27,17 +27,20 @@ export class AppTypeExtractor {
       category: z.string().describe("The single best category for this application. Examples: dashboard, e-commerce, social, productivity, internal-tool, crm, marketplace, saas")
     });
 
-    const result = await orchestrator.executeWithValidation({
-      prompt,
-      systemPrompt: `Classify this software idea into ONE category. Reply with ONLY this JSON:
+    const result = await orchestrator.executeWithValidation<{ category: string }>(
+      {
+        prompt,
+        systemPrompt: `Classify this software idea into ONE category. Reply with ONLY this JSON:
 {"category": "category_name"}
 
 Choose the most fitting category from: dashboard, e-commerce, social, productivity, internal-tool, crm, marketplace, analytics, saas, admin, other.
 Pick ONE. Return ONLY the JSON object.`,
-      schemaName: 'AppCategoryExtraction',
-      modelTier: config.preferredTier,
-      schema
-    }, FAST_RETRY_CONFIG);
+        schemaName: 'AppCategoryExtraction',
+        modelTier: config.preferredTier,
+        schema
+      }, 
+      FAST_RETRY_CONFIG
+    );
 
     if (result.success) {
       // Deterministic alias resolution — maps any AI output to a valid AppCategory

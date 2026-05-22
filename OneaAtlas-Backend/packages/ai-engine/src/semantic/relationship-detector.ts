@@ -3,7 +3,7 @@
  * Detects and maps relationships between entities
  */
 
-import type { EntitySchema, RelationSchema } from '../shared/types/generation.types';
+import type { EntitySchema, RelationSchema } from '@oneatlas/shared';
 
 export interface DetectedRelationship {
   fromEntity: string;

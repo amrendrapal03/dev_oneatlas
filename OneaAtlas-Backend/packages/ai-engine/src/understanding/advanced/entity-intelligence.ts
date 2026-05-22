@@ -11,7 +11,7 @@
  * - Operational entity inference
  */
 
-import type { EntityNode, EntityRelation } from '../../shared/types/app-understanding.types';
+import type { EntityNode, EntityRelation } from '@oneatlas/shared';
 
 export interface EntityValidationResult {
   isValid: boolean;

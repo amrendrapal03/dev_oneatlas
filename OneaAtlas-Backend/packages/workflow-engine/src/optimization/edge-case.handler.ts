@@ -1,6 +1,6 @@
-import type { AppUnderstanding } from '../../shared/types/app-understanding.types';
-import type { EntitySchema, FieldSchema, RelationSchema } from '../../shared/types/generation.types';
-import { logger } from '../../shared/utils/logger';
+import type { AppUnderstanding, EntitySchema, FieldSchema, RelationSchema } from '@oneatlas/shared';
+import { logger } from '@oneatlas/ai-engine';
+
 
 export interface EdgeCaseConfig {
   enableSchemaValidation: boolean;

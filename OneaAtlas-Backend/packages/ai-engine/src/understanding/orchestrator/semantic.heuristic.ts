@@ -1,4 +1,4 @@
-import type { AppUnderstanding } from '../../shared/types/app-understanding.types';
+import type { AppUnderstanding } from '@oneatlas/shared';
 import type { AppCategory } from '../detector/apptype.detector';
 import { ARCHETYPE_BASELINES } from './archetypes';
 

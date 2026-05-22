@@ -1,4 +1,4 @@
-import { MutationPatch } from '../../validation/schemas/mutation.schema';
+import { MutationPatch } from '@oneatlas/validation-engine';
 
 export interface TurnHistory {
   userPrompt: string;

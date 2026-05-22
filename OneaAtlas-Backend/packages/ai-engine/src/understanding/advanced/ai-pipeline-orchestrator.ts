@@ -22,7 +22,7 @@ import { antiGeneric } from './anti-generic';
 import { operationalRealism } from './operational-realism';
 import { pipelineObservability } from './pipeline-observability';
 
-import type { AppUnderstanding } from '../../shared/types/app-understanding.types';
+import type { AppUnderstanding } from '@oneatlas/shared';
 
 export interface PipelineResult {
   success: boolean;

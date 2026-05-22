@@ -1,10 +1,10 @@
-import type { Entity, EntityAttribute } from '../../shared/types/app-understanding.types';
+import type { Entity, EntityAttribute } from '@oneatlas/shared';
 
 import type {
   FieldSchema,
   PrismaFieldType,
   UIComponentType,
-} from '../../shared/types/generation.types';
+} from '@oneatlas/shared';
 import { fieldSemantics } from '../shared/field-semantics';
 import { uxCopy } from '../shared/ux-copy.helper';
 import { enumRenderer } from '../shared/enum-renderer';

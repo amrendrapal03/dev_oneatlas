@@ -3,10 +3,10 @@
  * Automatically retries failed generations based on quality thresholds
  */
 
-import type { QualityReport } from '../../validation/comprehensive-quality-scorer';
+import type { QualityReport } from '@oneatlas/validation-engine';
 import type { PipelineContext } from './generation.pipeline';
 import { rollbackManager } from './rollback-manager';
-import { validationFeedbackLoop } from '../../validation/feedback-loop';
+import { validationFeedbackLoop } from '@oneatlas/validation-engine';
 
 export interface RetryConfig {
   maxRetries: number;

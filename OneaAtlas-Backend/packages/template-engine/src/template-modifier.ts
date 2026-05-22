@@ -4,10 +4,9 @@
  */
 
 import type { Template, TemplateMatch } from './template-registry';
-import type { EntitySchema } from '../shared/types/generation.types';
-import { gateway } from '../gateway/gateway';
-import { buildModificationPrompt, TEMPLATE_MODIFICATION_SYSTEM_PROMPT } from '../prompts/templates/template-modification.prompts';
-import { contextEngine, PromptContext } from '../prompts/context-engine';
+import type { EntitySchema } from '@oneatlas/shared';
+import { gateway, buildModificationPrompt, TEMPLATE_MODIFICATION_SYSTEM_PROMPT, contextEngine } from '@oneatlas/ai-engine';
+import type { PromptContext } from '@oneatlas/ai-engine';
 import { aiCache } from './ai-cache';
 import { ErrorFactory, TemplateModificationError } from './errors';
 import { modificationTelemetry, ModificationMetric } from './telemetry';

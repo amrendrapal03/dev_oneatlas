@@ -13,7 +13,7 @@
  * - Preserves domain identity
  */
 
-import type { AppUnderstanding, EntityNode, PageNode } from '../../shared/types/app-understanding.types';
+import type { AppUnderstanding, EntityNode, PageNode } from '@oneatlas/shared';
 
 export interface RecoveryResult {
   recovered: boolean;

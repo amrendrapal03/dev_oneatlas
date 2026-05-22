@@ -1,5 +1,6 @@
-import type { AppUnderstanding } from '../shared/types/app-understanding.types';
-import { logger } from '../shared/utils/logger';
+import type { AppUnderstanding } from '@oneatlas/shared';
+import { logger } from '@oneatlas/ai-engine';
+
 
 import {
   pipelineExecutor,
@@ -73,3 +74,6 @@ export async function runGenerationPipeline(
     runId,
   };
 }
+
+export { PIPELINE_STEPS } from './pipeline/generation.pipeline';
+export type { PipelineContext } from './pipeline/generation.pipeline';

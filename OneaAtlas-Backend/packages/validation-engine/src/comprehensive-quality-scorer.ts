@@ -4,7 +4,7 @@
  */
 
 import type { ValidationResult } from './generated-output.validator';
-import type { CodeReviewResult } from './ai-code-reviewer';
+import type { CodeReviewResult } from '@oneatlas/shared';
 
 export interface QualityMetrics {
   syntax: number; // 0-1
@@ -39,7 +39,7 @@ class ComprehensiveQualityScorer {
     const structureScore = this.calculateStructureScore(code, fileType);
     const completenessScore = this.calculateCompletenessScore(code, fileType);
     const bestPracticesScore = this.calculateBestPracticesScore(validation);
-    const aiReviewScore = review.overallScore;
+    const aiReviewScore = review.overallScore ?? review.score ?? 0.5;
 
     const metrics: QualityMetrics = {
       syntax: syntaxScore,

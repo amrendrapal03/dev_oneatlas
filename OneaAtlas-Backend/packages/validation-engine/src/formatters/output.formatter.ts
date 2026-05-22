@@ -1,4 +1,4 @@
-import { JsonUtils } from '../../shared/utils/json.utils';
+import { JsonUtils } from '@oneatlas/shared';
 
 /**
  * Standardized formatter for AI outputs across the pipeline.

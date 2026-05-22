@@ -3,7 +3,7 @@
  * Manages pre-built code templates that can be modified by AI
  */
 
-import type { EntitySchema, GeneratedFile } from '../shared/types/generation.types';
+import type { EntitySchema, GeneratedFile } from '@oneatlas/shared';
 
 export interface Template {
   id: string;

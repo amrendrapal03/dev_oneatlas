@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { ModelRouter } from '../../gateway/router/model.router';
 import { MutationEngine } from '../mutation/mutation.engine';
-import type { AppUnderstanding } from '../../shared/types/app-understanding.types';
+import type { AppUnderstanding } from '@oneatlas/shared';
 import { logger } from '../../shared/utils/logger';
 
 const MOCK_BASE_APP: AppUnderstanding = {

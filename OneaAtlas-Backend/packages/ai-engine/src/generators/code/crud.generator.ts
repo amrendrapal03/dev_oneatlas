@@ -2,7 +2,7 @@ import type {
   EntitySchema,
   FieldSchema,
   GeneratedFile,
-} from '../../shared/types/generation.types';
+} from '@oneatlas/shared';
 
 const EXCLUDED_FIELDS = ['id', 'createdAt', 'updatedAt', 'tenantId'];
 

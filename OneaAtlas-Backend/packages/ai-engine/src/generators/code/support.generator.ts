@@ -1,4 +1,4 @@
-import type { GeneratedFile } from '../../shared/types/generation.types';
+import type { GeneratedFile } from '@oneatlas/shared';
 
 export const generateSupportFiles = (): GeneratedFile[] => {
   return [

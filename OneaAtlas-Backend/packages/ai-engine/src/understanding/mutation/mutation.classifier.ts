@@ -1,12 +1,12 @@
 import { ModelRouter } from '../../gateway/router/model.router';
-import { ValidationOrchestrator } from '../../validation/orchestrator/validation.orchestrator';
-import { AppUnderstanding } from '../../shared/types/app-understanding.types';
-import { MutationResponse, MutationResponseSchema } from '../../validation/schemas/mutation.schema';
+import { ValidationOrchestrator } from '@oneatlas/validation-engine';
+import { AppUnderstanding } from '@oneatlas/shared';
+import { MutationResponse, MutationResponseSchema } from '@oneatlas/validation-engine';
 import { logger } from '../../shared/utils/logger';
 
 import { ContextCompressor } from '../memory/context.compressor';
 
-import { STANDARD_RETRY_CONFIG } from '../../validation/recovery/fallback.strategies';
+import { STANDARD_RETRY_CONFIG } from '@oneatlas/validation-engine';
 
 export class MutationClassifier {
   constructor(private router: ModelRouter) {}

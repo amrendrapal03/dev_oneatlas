@@ -3,7 +3,7 @@
  * Derives domain-specific workflows and dashboard layouts from app semantics
  */
 
-import type { AppUnderstanding, EntityNode } from '../../shared/types/app-understanding.types';
+import type { AppUnderstanding, EntityNode } from '@oneatlas/shared';
 
 interface WorkflowPattern {
   name: string;

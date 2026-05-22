@@ -3,7 +3,7 @@
  * Contains domain-specific information about entities, fields, and patterns
  */
 
-import type { EntitySchema, FieldSchema } from '../shared/types/generation.types';
+import type { EntitySchema, FieldSchema } from '@oneatlas/shared';
 
 export interface DomainEntityPattern {
   entityName: string;

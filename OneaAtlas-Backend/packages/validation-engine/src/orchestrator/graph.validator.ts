@@ -1,4 +1,4 @@
-import type { AppUnderstanding, EntityNode } from '../../shared/types/app-understanding.types';
+import type { AppUnderstanding, EntityNode } from '@oneatlas/shared';
 
 export class SemanticGraphError extends Error {
   constructor(message: string) {

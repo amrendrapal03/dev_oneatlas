@@ -1,9 +1,9 @@
 import crypto from 'node:crypto';
-import { logger } from '../../shared/utils/logger';
+import { logger } from '@oneatlas/ai-engine';
 
 import type {
   GenerationResult,
-} from '../../shared/types/generation.types';
+} from '@oneatlas/shared';
 
 import type {
   GenerationRunState,

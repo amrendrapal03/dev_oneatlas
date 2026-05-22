@@ -1,8 +1,8 @@
-import type { AppUnderstanding } from '../../shared/types/app-understanding.types';
+import type { AppUnderstanding } from '@oneatlas/shared';
 import type {
   EntitySchema,
   GeneratedFile,
-} from '../../shared/types/generation.types';
+} from '@oneatlas/shared';
 import { workflowInference } from '../shared/workflow-inference';
 import { uxCopy } from '../shared/ux-copy.helper';
 
@@ -212,9 +212,9 @@ export default function DashboardHomePage() {
                 <CardContent className="space-y-4">
                   {entity.fields && entity.fields.length > 0 ? (
                     <div className="space-y-1">
-                      {entity.fields.slice(0, 3).map((field) => (
+                      {entity.fields.slice(0, 3).map((field, idx) => (
                         <p
-                          key={field}
+                          key={idx}
                           className="text-xs text-muted-foreground truncate"
                         >
                           • {field}

@@ -5,8 +5,8 @@
  * Checks for accessibility issues to ensure generated apps are usable by all users.
  */
 
-import type { GeneratedFile } from '../../shared/types/generation.types';
-import { logger } from '../../shared/utils/logger';
+import type { GeneratedFile } from '@oneatlas/shared';
+import { logger } from '@oneatlas/shared';
 
 export interface AccessibilityValidationIssue {
   id: string;

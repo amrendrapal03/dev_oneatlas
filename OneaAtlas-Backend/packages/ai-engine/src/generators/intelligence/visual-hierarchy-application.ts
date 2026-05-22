@@ -7,7 +7,7 @@
 
 import type {
   GeneratedFile,
-} from '../../shared/types/generation.types';
+} from '@oneatlas/shared';
 
 import { logger } from '../../shared/utils/logger';
 
@@ -70,7 +70,7 @@ export class VisualHierarchyApplicationEngine {
       hierarchy: this.config.enableHierarchy ? visualHierarchyEngine.generateHierarchy(archetype, ['default']) : null,
       spacing: this.config.enableSpacing ? spacingIntelligence.generateSpacingSystem(archetype) : null,
       typography: this.config.enableTypography ? typographyScaler.generateTypographySystem(archetype) : null,
-      emphasis: this.config.enableEmphasis ? emphasisEngine.generateEmphasis(['default'], archetype) : null,
+      emphasis: this.config.enableEmphasis ? emphasisEngine.generateEmphasis(['default'], archetype as any) : null,
     };
 
     const enhancedFiles = files.map(file => ({

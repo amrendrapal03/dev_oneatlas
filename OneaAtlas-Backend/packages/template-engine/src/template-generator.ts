@@ -3,7 +3,7 @@
  * Uses templates instead of generating code from scratch
  */
 
-import type { EntitySchema, GeneratedFile } from '../shared/types/generation.types';
+import type { EntitySchema, GeneratedFile } from '@oneatlas/shared';
 import { templateRegistry, TemplateMatch } from './template-registry';
 import { templateModifier, ModificationRequest } from './template-modifier';
 

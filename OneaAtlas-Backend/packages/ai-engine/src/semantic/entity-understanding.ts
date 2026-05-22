@@ -3,7 +3,7 @@
  * Deeper comprehension of user requirements and entity relationships
  */
 
-import type { EntitySchema, FieldSchema } from '../shared/types/generation.types';
+import type { EntitySchema, FieldSchema } from '@oneatlas/shared';
 
 export interface SemanticFieldInfo {
   fieldName: string;

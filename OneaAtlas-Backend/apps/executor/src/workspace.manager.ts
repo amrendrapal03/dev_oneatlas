@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { execSync } from 'node:child_process';
-import { GeneratedFile } from '../../../packages/ai/src/shared/types/generation.types';
+import { GeneratedFile } from '@oneatlas/shared';
 import { RuntimeMetadata } from './types';
 import {
   getGoldenTemplateFiles,

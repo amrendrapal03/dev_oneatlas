@@ -1,4 +1,4 @@
-import { AppUnderstanding } from '../../shared/types/app-understanding.types';
+import { AppUnderstanding } from '@oneatlas/shared';
 
 /**
  * A highly compressed version of AppUnderstanding.

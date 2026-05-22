@@ -5,8 +5,8 @@
  * Provides a complete history of repairs with before/after states.
  */
 
-import type { GeneratedFile } from '../../shared/types/generation.types';
-import { logger } from '../../shared/utils/logger';
+import type { GeneratedFile } from '@oneatlas/shared';
+import { logger } from '@oneatlas/shared';
 
 export interface RepairRecord {
   id: string;

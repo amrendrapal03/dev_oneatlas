@@ -5,8 +5,18 @@
  * Helps determine whether auto-repair should be attempted.
  */
 
-import type { UnifiedValidationIssue } from '../orchestrator/validation-orchestrator';
-import { logger } from '../../shared/utils/logger';
+import type { OrchestrationResult } from '../orchestrator/validation.orchestrator';
+import { logger } from '@oneatlas/shared';
+
+export interface ValidationIssue {
+  id: string;
+  stage: string;
+  severity: string;
+  code?: string;
+  message: string;
+  filePath?: string;
+  line?: number;
+}
 
 export interface RepairConfidenceResult {
   issueId: string;
@@ -60,7 +70,7 @@ export class RepairConfidenceScorer {
   /**
    * Calculate confidence score for a repair operation
    */
-  calculateConfidence(issue: UnifiedValidationIssue): RepairConfidenceResult {
+  calculateConfidence(issue: ValidationIssue): RepairConfidenceResult {
     let confidence = 100;
 
     // Apply stage weight
@@ -105,14 +115,14 @@ export class RepairConfidenceScorer {
   /**
    * Calculate confidence scores for multiple issues
    */
-  calculateBatchConfidence(issues: UnifiedValidationIssue[]): RepairConfidenceResult[] {
+  calculateBatchConfidence(issues: ValidationIssue[]): RepairConfidenceResult[] {
     return issues.map(issue => this.calculateConfidence(issue));
   }
 
   /**
    * Get pattern-based confidence adjustment
    */
-  private getPatternConfidence(issue: UnifiedValidationIssue): number {
+  private getPatternConfidence(issue: ValidationIssue): number {
     const code = issue.code || '';
     
     // High confidence patterns
@@ -147,7 +157,7 @@ export class RepairConfidenceScorer {
   /**
    * Get reason for confidence decision
    */
-  private getReason(confidence: number, issue: UnifiedValidationIssue): string {
+  private getReason(confidence: number, issue: ValidationIssue): string {
     if (confidence >= 90) {
       return 'High confidence - repair pattern well understood';
     } else if (confidence >= 70) {

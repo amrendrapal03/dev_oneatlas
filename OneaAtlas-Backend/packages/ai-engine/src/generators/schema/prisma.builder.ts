@@ -7,7 +7,7 @@ import type {
   EntitySchema,
   FieldSchema,
   RelationSchema,
-} from '../../shared/types/generation.types';
+} from '@oneatlas/shared';
 
 const buildFieldLine = (field: FieldSchema): string => {
   const attributes: string[] = [];

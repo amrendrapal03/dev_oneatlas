@@ -1,7 +1,7 @@
 // =============================================================================
-// packages/ai/src/cache/responseCache.ts
+// packages/cache-engine/src/responseCache.ts
 //
-// Row 20 — AI Gateway: Response Cache
+// AI Gateway: Response Cache
 //
 // Caches AI completion responses in Upstash Redis.
 // Uses the caller-supplied cacheKey (typically a hash of the prompt + model).
@@ -11,7 +11,12 @@
 // =============================================================================
 
 import { Redis } from "@upstash/redis";
-import type { CompletionResponse } from "../gateway/types/gateway.types";
+
+/**
+ * Opaque cached value type. The cache stores and retrieves raw JSON blobs.
+ * Callers cast to their own concrete type (e.g. CompletionResponse) after retrieval.
+ */
+export type CachedValue = Record<string, unknown>;
 
 const PREFIX = "ai:cache:";
 
@@ -36,10 +41,10 @@ function getRedis(): Redis {
  */
 export async function getCachedResponse(
   cacheKey: string,
-): Promise<CompletionResponse | null> {
+): Promise<CachedValue | null> {
   try {
     const redis = getRedis();
-    const raw = await redis.get<CompletionResponse>(`${PREFIX}${cacheKey}`);
+    const raw = await redis.get<CachedValue>(`${PREFIX}${cacheKey}`);
     return raw ?? null;
   } catch {
     // Cache read failure → treat as miss, never crash the request
@@ -53,7 +58,7 @@ export async function getCachedResponse(
  */
 export async function setCachedResponse(
   cacheKey: string,
-  response: CompletionResponse,
+  response: CachedValue,
   ttlSeconds = 3600,
 ): Promise<void> {
   try {

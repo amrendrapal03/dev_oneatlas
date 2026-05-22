@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { ModelRouter } from '../../gateway/router/model.router';
-import { ValidationOrchestrator } from '../../validation/orchestrator/validation.orchestrator';
-import { FeatureSchema } from '../../validation/schemas/feature.schema';
+import { ValidationOrchestrator } from '@oneatlas/validation-engine';
+import { FeatureSchema } from '@oneatlas/validation-engine';
 import { logger } from '../../shared/utils/logger';
 
 // A mock AI Provider that explicitly hallucinates a circular dependency

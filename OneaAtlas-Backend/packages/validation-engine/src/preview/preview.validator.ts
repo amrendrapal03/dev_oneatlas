@@ -1,4 +1,4 @@
-import type { GeneratedFile } from '../../shared/types/generation.types';
+import type { GeneratedFile } from '@oneatlas/shared';
 
 export interface PreviewValidationIssue {
   type: 'invalid_hooks' | 'invalid_revalidate' | 'missing_html_body' | 'server_client_violation' | 'invalid_imports' | 'duplicate_react' | 'forbidden_api' | 'broken_async' | 'missing_exports';

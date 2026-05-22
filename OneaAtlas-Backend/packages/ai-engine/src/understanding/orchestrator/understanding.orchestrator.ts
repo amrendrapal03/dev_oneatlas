@@ -7,14 +7,14 @@ import { FeatureExtractor } from '../extractors/feature.extractor';
 import { AppTypeExtractor } from '../extractors/apptype.extractor';
 import { AppNormalizer } from '../normalizer/app.normalizer';
 import { EntityNormalizer } from '../normalizer/entity.normalizer';
-import { PromptGuard } from '../../validation/security/prompt.guard';
+import { PromptGuard } from '@oneatlas/validation-engine';
 // Import the SHARED authoritative type — this is what the generation engine consumes
-import type { AppUnderstanding, Entity } from '../../shared/types/app-understanding.types';
+import type { AppUnderstanding, Entity } from '@oneatlas/shared';
 import { ModelRouter } from '../../gateway/router/model.router';
 import { logger } from '../../shared/utils/logger';
 import { truncateToTokenLimit, assertPromptSafe } from '../../shared/utils/token.utils';
-import type { ConfidenceScore } from '../../shared/types/common.types';
-import { CONFIDENCE_THRESHOLD } from '../../shared/types/common.types';
+import type { ConfidenceScore } from '@oneatlas/shared';
+import { CONFIDENCE_THRESHOLD } from '@oneatlas/shared';
 import { tracer } from '../../shared/utils/intelligence_trace';
 
 export interface UnderstandingResult {

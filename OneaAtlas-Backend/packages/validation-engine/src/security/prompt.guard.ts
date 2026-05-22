@@ -1,4 +1,4 @@
-import { logger } from '../../shared/utils/logger';
+import { logger } from '@oneatlas/shared';
 
 export class PromptGuardError extends Error {
   constructor(message: string) {

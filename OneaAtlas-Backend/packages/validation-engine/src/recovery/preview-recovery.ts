@@ -5,9 +5,9 @@
  * Provides multiple recovery strategies with configurable retry logic.
  */
 
-import type { GeneratedFile } from '../../shared/types/generation.types';
+import type { GeneratedFile } from '@oneatlas/shared';
 import { previewValidator } from '../preview/preview.validator';
-import { logger } from '../../shared/utils/logger';
+import { logger } from '@oneatlas/shared';
 
 export type RecoveryStrategy = 'retry' | 'repair' | 'safe_mode' | 'fail';
 export type RecoveryStatus = 'pending' | 'attempting' | 'success' | 'failed';

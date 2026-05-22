@@ -8,7 +8,7 @@
 import type {
   EntitySchema,
   GeneratedFile,
-} from '../../shared/types/generation.types';
+} from '@oneatlas/shared';
 
 import { logger } from '../../shared/utils/logger';
 
@@ -64,11 +64,18 @@ export class MetricsIntegrationEngine {
    * Integrate metrics into generated files
    */
   integrateMetrics(files: GeneratedFile[], domain: string, archetype: ArchetypeDefinition): GeneratedFile[] {
+    const entities = Array.from(new Set(files.map(f => f.entityName).filter((name): name is string => !!name)));
+    const metrics = this.config.enableSemanticMetrics ? semanticMetricsEngine.generateMetrics(domain, archetype) : [];
+    const kpiResult = this.config.enableKPIGeneration ? domainKPIGenerator.generateKPIs({ domain, entities, workflows: [], archetype: archetype.id }) : null;
+    const kpis = kpiResult ? kpiResult.kpis : [];
+    const statistics = this.config.enableContextualStatistics ? contextualStatistics.generateStatistics(metrics) : [];
+    const charts = this.config.enableChartGeneration ? this.generateDomainCharts(domain, archetype) : [];
+
     const integration: MetricsIntegration = {
-      metrics: this.config.enableSemanticMetrics ? semanticMetricsEngine.generateMetrics(domain, archetype) : [],
-      kpis: this.config.enableKPIGeneration ? domainKPIGenerator.generateKPIs(domain, archetype) : [],
-      statistics: this.config.enableContextualStatistics ? contextualStatistics.generateStatistics(domain, archetype) : [],
-      charts: this.config.enableChartGeneration ? this.generateDomainCharts(domain, archetype) : [],
+      metrics,
+      kpis,
+      statistics,
+      charts,
     };
 
     const enhancedFiles = files.map(file => ({
@@ -268,7 +275,8 @@ export class MetricsIntegrationEngine {
    */
   generateMetricsDashboard(domain: string, archetype: ArchetypeDefinition): string {
     const metrics = semanticMetricsEngine.generateMetrics(domain, archetype);
-    const kpis = domainKPIGenerator.generateKPIs(domain, archetype);
+    const kpiResult = domainKPIGenerator.generateKPIs({ domain, entities: [], workflows: [], archetype: archetype.id });
+    const kpis = kpiResult.kpis;
     const charts = this.generateDomainCharts(domain, archetype);
 
     return `
@@ -281,15 +289,25 @@ export default function MetricsDashboard() {
     <div className="metrics-dashboard" data-domain="${domain}" data-archetype="${archetype.id}">
       {/* KPI Cards */}
       <div className="kpi-grid">
-        ${kpis.slice(0, 4).map(kpi => `
-          <Card className="kpi-card">
-            <div className="kpi-label">${kpi.name}</div>
-            <div className="kpi-value">${kpi.value}</div>
-            <div className="kpi-trend ${kpi.trend >= 0 ? 'positive' : 'negative'}">
-              ${kpi.trend >= 0 ? '↑' : '↓'} ${Math.abs(kpi.trend)}%
-            </div>
-          </Card>
-        `).join('')}
+        ${kpis.slice(0, 4).map((kpi, idx) => {
+          const value = kpi.type === 'percentage' 
+            ? `${85 + idx * 3}%` 
+            : kpi.type === 'currency' 
+            ? `$${(12500 - idx * 1500).toLocaleString()}` 
+            : kpi.type === 'duration'
+            ? `${15 + idx * 5}m`
+            : `${1200 - idx * 150}`;
+          const trend = idx % 2 === 0 ? 4.2 + idx : -1.5 - idx;
+          return `
+            <Card className="kpi-card">
+              <div className="kpi-label">${kpi.name}</div>
+              <div className="kpi-value">${value}</div>
+              <div className="kpi-trend ${trend >= 0 ? 'positive' : 'negative'}">
+                ${trend >= 0 ? '↑' : '↓'} ${Math.abs(trend).toFixed(1)}%
+              </div>
+            </Card>
+          `;
+        }).join('')}
       </div>
 
       {/* Charts */}

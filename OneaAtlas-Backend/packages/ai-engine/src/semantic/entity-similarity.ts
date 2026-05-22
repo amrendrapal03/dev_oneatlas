@@ -3,7 +3,7 @@
  * Calculates similarity scores between entities based on various metrics
  */
 
-import type { EntitySchema, FieldSchema } from '../shared/types/generation.types';
+import type { EntitySchema, FieldSchema } from '@oneatlas/shared';
 
 export interface SimilarityScore {
   overall: number; // 0-1

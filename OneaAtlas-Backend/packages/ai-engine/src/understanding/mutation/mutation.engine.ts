@@ -1,7 +1,7 @@
 import { ModelRouter } from '../../gateway/router/model.router';
 import { MutationClassifier } from './mutation.classifier';
-import type { AppUnderstanding } from '../../shared/types/app-understanding.types';
-import type { MutationPatch } from '../../validation/schemas/mutation.schema';
+import type { AppUnderstanding } from '@oneatlas/shared';
+import type { MutationPatch } from '@oneatlas/validation-engine';
 import { logger } from '../../shared/utils/logger';
 import { UnderstandingOrchestrator } from '../orchestrator/understanding.orchestrator';
 import { AppNormalizer } from '../normalizer/app.normalizer';
@@ -81,7 +81,7 @@ export class MutationEngine {
       updatedSpec.workflows = this.appNormalizer.normalizeWorkflows(updatedSpec.workflows);
       updatedSpec.entities = this.appNormalizer.normalizeEntities(updatedSpec.entities);
 
-      const { GraphValidator } = await import('../../validation/orchestrator/graph.validator');
+      const { GraphValidator } = await import('@oneatlas/validation-engine');
       GraphValidator.validate(updatedSpec);
       
     } catch (validationErr) {

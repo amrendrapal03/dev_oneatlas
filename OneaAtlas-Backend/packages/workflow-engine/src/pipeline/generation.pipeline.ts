@@ -1,14 +1,14 @@
 import crypto from 'node:crypto';
 
-import type { AppUnderstanding } from '../../shared/types/app-understanding.types';
-import { logger } from '../../shared/utils/logger';
+import type { AppUnderstanding } from '@oneatlas/shared';
+import { logger } from '@oneatlas/ai-engine';
 
 import type {
   AppRouteConfig,
   EntitySchema,
   GeneratedFile,
   GenerationResult,
-} from '../../shared/types/generation.types';
+} from '@oneatlas/shared';
 
 import type {
   PipelineStage,
@@ -25,9 +25,9 @@ import {
   validationGenerator,
   supportGenerator,
   workflowGenerator,
-} from '../../generators/index';
-import { generatedOutputValidator } from '../../validation/generated-output.validator';
-import { errorCorrector } from '../../validation/error-corrector';
+} from '@oneatlas/ai-engine';
+import { generatedOutputValidator } from '@oneatlas/validation-engine';
+import { errorCorrector } from '@oneatlas/ai-engine';
 
 export interface PipelineContext {
   runId: string;

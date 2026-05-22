@@ -5,7 +5,8 @@
  * Handles transient failures with intelligent retry strategies.
  */
 
-import { logger } from '../../shared/utils/logger';
+import { logger } from '@oneatlas/ai-engine';
+
 
 export interface RetryConfig {
   maxRetries: number;

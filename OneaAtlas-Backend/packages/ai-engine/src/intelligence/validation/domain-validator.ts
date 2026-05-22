@@ -63,7 +63,7 @@ export class DomainValidator {
     // Check for domain conflicts
     if (classification.alternativeDomains.length > 0) {
       const topAlternative = classification.alternativeDomains[0];
-      if (topAlternative.confidence > classification.confidence * 0.8) {
+      if (topAlternative && topAlternative.confidence > classification.confidence * 0.8) {
         issues.push(`Domain conflict: ${topAlternative.domain} has similar confidence (${topAlternative.confidence.toFixed(2)})`);
         recommendations.push(`Consider ${topAlternative.domain} as an alternative domain`);
         
@@ -104,7 +104,7 @@ export class DomainValidator {
     // Suggest alternative if invalid
     let suggestedDomain: string | undefined;
     if (!isValid && this.config.enableAutoCorrection && classification.alternativeDomains.length > 0) {
-      suggestedDomain = classification.alternativeDomains[0].domain;
+      suggestedDomain = classification.alternativeDomains[0]?.domain;
     }
 
     const result: ValidationResult = {

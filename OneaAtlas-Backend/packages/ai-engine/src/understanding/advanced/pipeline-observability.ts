@@ -9,7 +9,7 @@
  * - Generation explanation system
  */
 
-import type { AppUnderstanding, EntityNode, PageNode, WorkflowNode } from '../../shared/types/app-understanding.types';
+import type { AppUnderstanding, EntityNode, PageNode, WorkflowNode } from '@oneatlas/shared';
 
 export interface PipelineTrace {
   traceId: string;

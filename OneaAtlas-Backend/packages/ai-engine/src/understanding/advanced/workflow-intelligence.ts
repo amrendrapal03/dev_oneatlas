@@ -12,7 +12,7 @@
  * - Workflow priority and bottlenecks
  */
 
-import type { WorkflowNode, EntityNode } from '../../shared/types/app-understanding.types';
+import type { WorkflowNode, EntityNode } from '@oneatlas/shared';
 
 export interface WorkflowAnalysis {
   complexity: 'simple' | 'moderate' | 'complex';

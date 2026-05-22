@@ -1,8 +1,5 @@
-import type { AppUnderstanding } from '../../shared/types/app-understanding.types';
+import type { AppUnderstanding, GenerationResult } from '@oneatlas/shared';
 
-import type {
-  GenerationResult,
-} from '../../shared/types/generation.types';
 
 import type {
   GenerationRunState,

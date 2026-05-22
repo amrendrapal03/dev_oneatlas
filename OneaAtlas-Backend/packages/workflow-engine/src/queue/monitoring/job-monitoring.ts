@@ -5,7 +5,8 @@
  * Tracks job performance and generates alerts.
  */
 
-import { logger } from '../../shared/utils/logger';
+import { logger } from '@oneatlas/ai-engine';
+
 
 export interface JobMetrics {
   jobId: string;

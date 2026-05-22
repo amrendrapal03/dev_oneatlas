@@ -2,9 +2,18 @@ import type {
   EntitySchema,
   FieldSchema,
   GeneratedFile,
-} from '../../shared/types/generation.types';
+} from '@oneatlas/shared';
 import { enumRenderer } from '../shared/enum-renderer';
-import { templateBasedGenerator } from '../../templates/template-generator';
+export interface TemplateBasedGeneratorInterface {
+  canGenerate(entity: EntitySchema, domain: string): boolean;
+  generateValidation(entity: EntitySchema, domain: string): Promise<GeneratedFile>;
+}
+
+let registeredTemplateGenerator: TemplateBasedGeneratorInterface | null = null;
+
+export function registerTemplateGenerator(generator: TemplateBasedGeneratorInterface) {
+  registeredTemplateGenerator = generator;
+}
 
 const EXCLUDED_FIELDS = ['id', 'createdAt', 'updatedAt', 'tenantId'];
 
@@ -117,9 +126,9 @@ export const generateValidationModule = async (
   const inferredDomain = domain || inferDomainFromEntity(entity);
   
   // Try to use template-based generation first
-  if (templateBasedGenerator.canGenerate(entity, inferredDomain)) {
+  if (registeredTemplateGenerator && registeredTemplateGenerator.canGenerate(entity, inferredDomain)) {
     try {
-      return await templateBasedGenerator.generateValidation(entity, inferredDomain);
+      return await registeredTemplateGenerator.generateValidation(entity, inferredDomain);
     } catch (error) {
       // Fall back to traditional generation if template fails
       console.warn(`Template generation failed for ${entity.name}, falling back to traditional generation`, error);

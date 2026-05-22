@@ -5,7 +5,7 @@
  * Provides progressive fallback based on error severity and recovery attempts.
  */
 
-import type { GeneratedFile } from '../../shared/types/generation.types';
+import type { GeneratedFile } from '@oneatlas/shared';
 import { logger } from '../../shared/utils/logger';
 
 export type SafeModeLevel = 'full' | 'degraded' | 'minimal' | 'failed';

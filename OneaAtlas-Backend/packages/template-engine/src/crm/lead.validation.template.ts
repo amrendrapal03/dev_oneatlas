@@ -4,7 +4,7 @@
  */
 
 import { templateRegistry } from '../template-registry';
-import type { EntitySchema } from '../../shared/types/generation.types';
+import type { EntitySchema } from '@oneatlas/shared';
 
 const leadValidationTemplate = `import { z } from 'zod';
 

@@ -10,7 +10,7 @@
  * - Context-aware generation
  */
 
-import type { AppUnderstanding } from '../../validation/schemas/app-understanding.schema';
+import type { AppUnderstanding } from '@oneatlas/shared';
 
 export interface RealismEnhancement {
   realisticKPIs: KPIDefinition[];

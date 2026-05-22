@@ -1120,8 +1120,8 @@ export class DynamicSectionPlanner {
   /**
    * Generate section edges based on dependencies
    */
-  private generateSectionEdges(nodes: SectionPlan[]): Array<{ from: string; to: string; type: string }> {
-    const edges: Array<{ from: string; to: string; type: string }> = [];
+  private generateSectionEdges(nodes: SectionPlan[]): Array<{ from: string; to: string; type: 'data' | 'navigation' | 'workflow' | 'dependency' }> {
+    const edges: Array<{ from: string; to: string; type: 'data' | 'navigation' | 'workflow' | 'dependency' }> = [];
 
     for (const node of nodes) {
       for (const dependency of node.dependencies) {

@@ -1,5 +1,5 @@
-import type { Entity } from '../../shared/types/app-understanding.types';
-import type { RelationSchema } from '../../shared/types/generation.types';
+import type { Entity } from '@oneatlas/shared';
+import type { RelationSchema } from '@oneatlas/shared';
 
 const ONE_TO_ONE_SUFFIXES = ['Profile', 'Detail', 'Settings'];
 

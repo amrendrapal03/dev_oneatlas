@@ -3,7 +3,7 @@
  * Groups similar entities together to identify patterns and improve generation
  */
 
-import type { EntitySchema } from '../shared/types/generation.types';
+import type { EntitySchema } from '@oneatlas/shared';
 import { entitySimilarityScorer } from './entity-similarity';
 
 export interface EntityCluster {

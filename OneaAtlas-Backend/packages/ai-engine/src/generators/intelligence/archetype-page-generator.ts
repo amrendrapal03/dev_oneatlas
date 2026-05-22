@@ -9,7 +9,7 @@ import type {
   EntitySchema,
   FieldSchema,
   GeneratedFile,
-} from '../../shared/types/generation.types';
+} from '@oneatlas/shared';
 
 import { logger } from '../../shared/utils/logger';
 import { uxCopy } from '../shared/ux-copy.helper';
@@ -231,10 +231,10 @@ ${displayFields
     if (field.semanticType === 'date' || field.semanticType === 'datetime') {
       return `  ${key}: new Date(Date.now() - idx * 86400000).toISOString(),`;
     }
-    if (field.semanticType === 'currency' || (field.type && field.type.toLowerCase().includes('number')) || (field.type && field.type.toLowerCase().includes('int')) || (field.type && field.type.toLowerCase().includes('float'))) {
+    if (field.semanticType === 'currency' || (field.prismaType && field.prismaType.toLowerCase().includes('number')) || (field.prismaType && field.prismaType.toLowerCase().includes('int')) || (field.prismaType && field.prismaType.toLowerCase().includes('float'))) {
       return `  ${key}: (idx + 1) * 10,`;
     }
-    if (field.semanticType === 'boolean' || (field.type && field.type.toLowerCase().includes('bool'))) {
+    if (field.semanticType === 'boolean' || (field.prismaType && field.prismaType.toLowerCase().includes('bool'))) {
       return `  ${key}: idx % 2 === 0,`;
     }
     if (field.enumValues?.length) {
@@ -318,25 +318,25 @@ export default function ${entity.namePlural}Page() {
         </div>
       </div>
 
-      ${isLoading ? `
+      {isLoading ? (
         <div className="rounded-xl border bg-card p-4 shadow-sm">
           <div className="space-y-3">
-            ${Array.from({ length: 6 }).map((_, i) => `
+            {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="flex items-center gap-3">
                 <Skeleton className="h-4 w-24" />
                 <Skeleton className="h-4 flex-1" />
               </div>
-            `).join('')}
+            ))}
           </div>
         </div>
-      ` : isError ? `
+      ) : isError ? (
         <div className="space-y-3">
           <div className="rounded-xl border bg-background p-4 text-sm text-muted-foreground">
             Showing mock data to keep preview stable.
           </div>
           <DataTable columns={columns} data={data} />
         </div>
-      ` : data.length === 0 ? `
+      ) : data.length === 0 ? (
         <div className="rounded-xl border border-dashed bg-background p-10 text-center shadow-sm">
           <div className="mb-4">
             <div className="inline-flex items-center justify-center rounded-full bg-muted p-4">
@@ -351,13 +351,13 @@ export default function ${entity.namePlural}Page() {
           </p>
           <Button asChild className="mt-6">
             <Link href="/${entity.nameSlug}/new">
-              ${emptyState.actions[0]?.label || \`Create Your First \${entity.name}\`}
+              ${emptyState.actions[0]?.label || `Create Your First ${entity.name}`}
             </Link>
           </Button>
         </div>
-      ` : `
+      ) : (
         <DataTable columns={columns} data={data} />
-      `}
+      )}
     </div>
   );
 }

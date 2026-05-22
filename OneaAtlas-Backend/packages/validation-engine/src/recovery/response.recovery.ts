@@ -1,9 +1,32 @@
 import { z } from 'zod';
-import { OutputFormatter } from '../formatters/output.formatter';
-import type { AIRequest } from '../../gateway/types/gateway.types';
-import { tracer } from '../../shared/utils/intelligence_trace';
-import { ModelRouter } from '../../gateway/router/model.router';
-import { logger } from '../../shared/utils/logger';
+import { OutputFormatter } from '@oneatlas/shared';
+import type { ModelRouter } from '@oneatlas/shared';
+import { tracer, logger } from '@oneatlas/shared';
+
+// Gateway types for provider interface compatibility
+export interface AIRequest<T = any, E = any> {
+  prompt: string;
+  systemPrompt?: string;
+  modelTier?: any;
+  temperature?: number;
+  maxTokens?: number;
+  schema?: z.ZodSchema<T>;
+  extractionSchema?: z.ZodSchema<E>;
+  normalizer?: (extracted: E) => any;
+  schemaName?: string;
+  schemaDescription?: string;
+}
+
+export interface AIResponse<T = any> {
+  content: string;
+  parsedOutput?: T;
+  usage: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+  };
+  model: string;
+}
 
 /**
  * ResponseRecovery — adaptive repair pipeline.
@@ -12,10 +35,10 @@ import { logger } from '../../shared/utils/logger';
 export class ResponseRecovery {
   constructor(private router: ModelRouter) {}
 
-  async attemptRepair<T, E>(
+  async attemptRepair<T>(
     malformedContent: string,
     validationError: Error | z.ZodError,
-    request: AIRequest<T, E>
+    request: AIRequest
   ): Promise<{ success: boolean; data?: T; error?: any }> {
     const schemaName = request.schemaName || 'repaired_response';
     
@@ -54,13 +77,12 @@ ${errorMessage}
 INSTRUCTIONS:
 ${repairInstructions}`;
 
-    const repairRequest: AIRequest<any> = {
+    const repairRequest: AIRequest = {
       prompt: userPrompt,
-      systemPrompt,
-      modelTier: 'FAST', 
-      temperature: 0.1, 
-      schema: request.extractionSchema || request.schema,
-      schemaName
+      systemPrompt: systemPrompt,
+      modelTier: 'FAST',
+      temperature: 0.1,
+      schemaName,
     };
 
     try {
@@ -99,11 +121,13 @@ ${repairInstructions}`;
         logger.info('ResponseRecovery', 'REPAIR_SUCCESS', `Successfully repaired JSON for: ${schemaName}`);
         return { success: true, data: validatedOutput };
       } catch (parseError) {
-        this.router.recordFailure(providerName, parseError);
-        return { success: false, error: `Repaired content still failed validation: ${parseError instanceof Error ? parseError.message : String(parseError)}` };
+        const error = parseError instanceof Error ? parseError : new Error(String(parseError));
+        this.router.recordFailure?.(providerName, error);
+        return { success: false, error: `Repaired content still failed validation: ${error.message}` };
       }
     } catch (error) {
-      this.router.recordFailure(providerName, error);
+      const routerError = error instanceof Error ? error : new Error(String(error));
+      this.router.recordFailure?.(providerName, routerError);
       logger.error('ResponseRecovery', 'REPAIR_CRITICAL_FAILURE', `JSON repair critically failed for ${schemaName}`, { error: error instanceof Error ? error.message : String(error) });
       return { success: false, error: error instanceof Error ? error.message : String(error) };
     }

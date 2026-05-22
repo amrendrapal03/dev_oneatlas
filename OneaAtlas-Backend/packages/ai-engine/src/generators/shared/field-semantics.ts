@@ -3,8 +3,8 @@
  * Maps field characteristics to semantic types and UI components
  */
 
-import type { EntityAttribute } from '../../shared/types/app-understanding.types';
-import type { UIComponentType } from '../../shared/types/generation.types';
+import type { EntityAttribute } from '@oneatlas/shared';
+import type { UIComponentType } from '@oneatlas/shared';
 
 interface SemanticAnalysis {
   semanticType: EntityAttribute['semanticType'];

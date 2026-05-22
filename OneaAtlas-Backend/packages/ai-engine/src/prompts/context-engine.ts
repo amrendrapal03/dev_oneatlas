@@ -3,7 +3,7 @@
  * Dynamic prompt generation based on context and requirements
  */
 
-import type { EntitySchema } from '../shared/types/generation.types';
+import type { EntitySchema } from '@oneatlas/shared';
 
 export interface PromptContext {
   entity: EntitySchema;

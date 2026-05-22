@@ -2,7 +2,7 @@ import type {
   EntitySchema,
   FieldSchema,
   GeneratedFile,
-} from '../../shared/types/generation.types';
+} from '@oneatlas/shared';
 import { uxCopy } from '../shared/ux-copy.helper';
 import { enumRenderer } from '../shared/enum-renderer';
 

@@ -28,7 +28,7 @@ import { GroqProvider } from "./providers/groq.provider";
 import { OpenRouterProvider } from "./providers/openrouter.provider";
 import { MistralProvider } from "./providers/mistral.provider";
 
-import { getCachedResponse, setCachedResponse } from "../cache/responseCache";
+import { getCachedResponse, setCachedResponse } from "@oneatlas/cache-engine";
 import { trackUsage } from "./usage";
 
 // ── Default gateway config ────────────────────────────────────────────────────
@@ -143,7 +143,7 @@ export class AIGateway {
 
     // 1. Cache check
     if (this.config.cacheEnabled && req.cacheKey) {
-      const cached = await getCachedResponse(req.cacheKey);
+      const cached = await getCachedResponse(req.cacheKey) as unknown as CompletionResponse | null;
       if (cached) {
         return { ...cached, cached: true, latencyMs: 0 };
       }
@@ -247,7 +247,7 @@ export class AIGateway {
 
     // 3. Cache the successful response
     if (this.config.cacheEnabled && req.cacheKey) {
-      void setCachedResponse(req.cacheKey, response, req.cacheTtl ?? 3600);
+      void setCachedResponse(req.cacheKey, response as any, req.cacheTtl ?? 3600);
     }
 
     // 4. Usage tracking (fire-and-forget)

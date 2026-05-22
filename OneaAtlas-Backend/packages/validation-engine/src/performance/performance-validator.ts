@@ -5,8 +5,8 @@
  * Checks for bundle size, load time, and performance anti-patterns.
  */
 
-import type { GeneratedFile } from '../../shared/types/generation.types';
-import { logger } from '../../shared/utils/logger';
+import type { GeneratedFile } from '@oneatlas/shared';
+import { logger } from '@oneatlas/shared';
 
 export interface PerformanceValidationIssue {
   id: string;

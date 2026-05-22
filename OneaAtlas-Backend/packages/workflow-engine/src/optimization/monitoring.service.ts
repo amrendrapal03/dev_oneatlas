@@ -1,7 +1,6 @@
-import type { AppUnderstanding } from '../../shared/types/app-understanding.types';
-import type { EntitySchema, GenerationResult } from '../../shared/types/generation.types';
-import type { PipelineContext } from './generation.pipeline';
-import { logger } from '../../shared/utils/logger';
+import type { AppUnderstanding, EntitySchema, GenerationResult } from '@oneatlas/shared';
+import type { PipelineContext } from '../pipeline/generation.pipeline';
+import { logger } from '@oneatlas/ai-engine';
 
 export interface PipelineMetrics {
   runId: string;
@@ -62,7 +61,7 @@ class MonitoringService {
       this.pipelineMetrics.shift();
     }
 
-    logger.info('Pipeline stage completed', {
+    logger.info('MonitoringService', 'PIPELINE_STAGE_COMPLETED', 'Pipeline stage completed', {
       runId: metric.runId,
       stage: metric.stage,
       duration: metric.duration,
@@ -114,7 +113,7 @@ class MonitoringService {
       this.aiMetrics.shift();
     }
 
-    logger.info('AI service call completed', {
+    logger.info('MonitoringService', 'AI_CALL_COMPLETED', 'AI service call completed', {
       provider: metric.provider,
       model: metric.model,
       tokensUsed: metric.tokensUsed,
@@ -134,7 +133,7 @@ class MonitoringService {
       this.generationMetrics.shift();
     }
 
-    logger.info('Generation completed', {
+    logger.info('MonitoringService', 'GENERATION_COMPLETED', 'Generation completed', {
       runId: metric.runId,
       entityCount: metric.entityCount,
       fileCount: metric.fileCount,
@@ -172,15 +171,15 @@ class MonitoringService {
         errorCount++;
       }
 
-      if (!stageBreakdown[metric.stage]) {
-        stageBreakdown[metric.stage] = {
+      let stage = stageBreakdown[metric.stage];
+      if (!stage) {
+        stage = {
           count: 0,
           avgDuration: 0,
           successRate: 1,
         };
+        stageBreakdown[metric.stage] = stage;
       }
-
-      const stage = stageBreakdown[metric.stage];
       stage.count++;
       stage.avgDuration = (stage.avgDuration * (stage.count - 1) + metric.duration) / stage.count;
       stage.successRate = metric.success ? 
@@ -237,20 +236,22 @@ class MonitoringService {
       totalTokens += metric.tokensUsed;
       totalCost += metric.costUsd;
 
-      if (!byProvider[metric.provider]) {
-        byProvider[metric.provider] = { calls: 0, successRate: 1, avgLatency: 0 };
+      let provider = byProvider[metric.provider];
+      if (!provider) {
+        provider = { calls: 0, successRate: 1, avgLatency: 0 };
+        byProvider[metric.provider] = provider;
       }
-      const provider = byProvider[metric.provider];
       provider.calls++;
       provider.successRate = metric.success ? 
         (provider.successRate * (provider.calls - 1) + 1) / provider.calls :
         (provider.successRate * (provider.calls - 1)) / provider.calls;
       provider.avgLatency = (provider.avgLatency * (provider.calls - 1) + metric.latency) / provider.calls;
 
-      if (!byModel[metric.model]) {
-        byModel[metric.model] = { calls: 0, successRate: 1, avgLatency: 0 };
+      let model = byModel[metric.model];
+      if (!model) {
+        model = { calls: 0, successRate: 1, avgLatency: 0 };
+        byModel[metric.model] = model;
       }
-      const model = byModel[metric.model];
       model.calls++;
       model.successRate = metric.success ? 
         (model.successRate * (model.calls - 1) + 1) / model.calls :
@@ -400,10 +401,10 @@ class MonitoringService {
     ai: AIMetrics[];
     generation: GenerationMetrics[];
     summary: {
-      pipeline: ReturnType<typeof this.getPipelineSummary>;
-      ai: ReturnType<typeof this.getAISummary>;
-      resource: ReturnType<typeof this.getResourceTrends>;
-      anomalies: ReturnType<typeof this.detectAnomalies>;
+      pipeline: ReturnType<MonitoringService['getPipelineSummary']>;
+      ai: ReturnType<MonitoringService['getAISummary']>;
+      resource: ReturnType<MonitoringService['getResourceTrends']>;
+      anomalies: ReturnType<MonitoringService['detectAnomalies']>;
     };
   } {
     return {

@@ -1,4 +1,4 @@
-import type { FeatureNode, PageNode, WorkflowNode } from '../../shared/types/app-understanding.types';
+import type { FeatureNode, PageNode, WorkflowNode } from '@oneatlas/shared';
 
 export class AppNormalizer {
   normalizeName(name: string): string {

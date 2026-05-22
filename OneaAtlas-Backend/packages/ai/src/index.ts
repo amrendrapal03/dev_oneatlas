@@ -3,10 +3,11 @@
 //
 // The single canonical public entrypoint for OneAtlas AI packages.
 // Callers must import from "@oneatlas/ai" directly.
+// This is a compatibility shim forwarding to the new modular packages.
 // =============================================================================
 
 // Consolidated Gateway Orchestrators
-export { AIGateway, gateway } from "./gateway/gateway";
+export { AIGateway, gateway } from "@oneatlas/ai-engine";
 
 // Core and Diagnostic Types
 export type {
@@ -20,38 +21,44 @@ export type {
   ProviderRetryEvent,
   ProviderSelectionEvent,
   UsageRecord,
-} from "./gateway/types/gateway.types";
-export { AIGatewayError, diagnoseError } from "./gateway/types/gateway.types";
+  AIRequest,
+  AIResponse,
+} from "@oneatlas/ai-engine";
+export { AIGatewayError, diagnoseError } from "@oneatlas/ai-engine";
 
 // Model Registry Helpers
-export { getModelId, getModelCost, estimateCostCents } from "./gateway/config/models.config";
-export type { ModelTier } from "./gateway/config/models.config";
+export { getModelId, getModelCost, estimateCostCents } from "@oneatlas/ai-engine";
+export type { ModelTier } from "@oneatlas/ai-engine";
 
 // Usage Tracking & Redis Analytics
-export { trackUsage, getOrgUsage, getOrgUsageSummary } from "./gateway/usage";
+export { trackUsage, getOrgUsage, getOrgUsageSummary } from "@oneatlas/ai-engine";
 
 // Cache Utilities
-export { getCachedResponse, setCachedResponse, invalidateCachedResponse } from "./cache/responseCache";
+export { getCachedResponse, setCachedResponse, invalidateCachedResponse } from "@oneatlas/cache-engine";
 
 // Consolidated Providers (with Backwards Compatible Aliases)
-export { ClaudeProvider as AnthropicProvider } from "./gateway/providers/claude.provider";
-export { OpenAIProvider } from "./gateway/providers/openai.provider";
-export { GeminiProvider as GoogleProvider } from "./gateway/providers/gemini.provider";
-export { DeepSeekProvider } from "./gateway/providers/deepseek.provider";
-export { GroqProvider } from "./gateway/providers/groq.provider";
-export { OpenRouterProvider } from "./gateway/providers/openrouter.provider";
-export { MistralProvider } from "./gateway/providers/mistral.provider";
+export { ClaudeProvider as AnthropicProvider, ClaudeProvider } from "@oneatlas/ai-engine";
+export { OpenAIProvider } from "@oneatlas/ai-engine";
+export { GeminiProvider as GoogleProvider, GeminiProvider } from "@oneatlas/ai-engine";
+export { DeepSeekProvider } from "@oneatlas/ai-engine";
+export { GroqProvider } from "@oneatlas/ai-engine";
+export { OpenRouterProvider } from "@oneatlas/ai-engine";
+export { MistralProvider } from "@oneatlas/ai-engine";
 
 // Team 3 Synthesis/Understanding Engine Exports
-export { ModelRouter } from "./gateway/router/model.router";
-export { UnderstandingOrchestrator } from "./understanding/orchestrator/understanding.orchestrator";
-export { PIPELINE_STEPS } from "./workflows/pipeline/generation.pipeline";
-export type { PipelineContext } from "./workflows/pipeline/generation.pipeline";
-export { retryService } from "./workflows/optimization/retry.service";
-export { runGenerationPipeline } from "./workflows";
-export type { AppUnderstanding } from "./shared/types/app-understanding.types";
-export type { GenerationResult, GeneratedFile, GeneratedFileType } from "./shared/types/generation.types";
-export { generatedOutputValidator } from "./validation/generated-output.validator";
+export { ModelRouter } from "@oneatlas/ai-engine";
+export { UnderstandingOrchestrator } from "@oneatlas/ai-engine";
+export { PIPELINE_STEPS } from "@oneatlas/workflow-engine";
+export type { PipelineContext } from "@oneatlas/workflow-engine";
+export { retryService } from "@oneatlas/workflow-engine";
+export { runGenerationPipeline } from "@oneatlas/workflow-engine";
+
+// Shared Types
+export type { AppUnderstanding } from "@oneatlas/shared";
+export type { GenerationResult, GeneratedFile, GeneratedFileType } from "@oneatlas/shared";
+
+// Validation
+export { generatedOutputValidator } from "@oneatlas/validation-engine";
 export {
   GOLDEN_TEMPLATE_FILES,
   GOLDEN_LOCKED_PATH_EXACT,
@@ -62,10 +69,10 @@ export {
   isLockedGeneratedPath,
   safeFallbackForFile,
   sanitizeGeneratedFile,
-} from "./runtime/golden-template";
+} from "@oneatlas/ai-engine";
 
 // Phase 2: Preview Validation & Safe Component Registry
-export { previewValidator } from "./validation/preview/preview.validator";
-export type { PreviewValidationIssue, PreviewValidationResult } from "./validation/preview/preview.validator";
-export { safeComponentRegistry } from "./validation/registry/safe-component.registry";
-export type { ComponentRegistryItem } from "./validation/registry/safe-component.registry";
+export { previewValidator } from "@oneatlas/validation-engine";
+export type { PreviewValidationIssue, PreviewValidationResult } from "@oneatlas/validation-engine";
+export { safeComponentRegistry } from "@oneatlas/validation-engine";
+export type { ComponentRegistryItem } from "@oneatlas/validation-engine";

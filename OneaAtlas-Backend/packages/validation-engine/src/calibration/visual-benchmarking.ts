@@ -11,8 +11,8 @@
  * - Accessibility compliance
  */
 
-import type { AppUnderstanding } from '../validation/schemas/app-understanding.schema';
-import { logger } from '../shared/utils/logger';
+import type { AppUnderstanding } from '../schemas/app-understanding.schema';
+import { logger } from '@oneatlas/shared';
 
 export interface VisualBenchmarkMetrics {
   overallScore: number; // 0-100

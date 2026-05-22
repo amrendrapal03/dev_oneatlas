@@ -1,6 +1,6 @@
 import { ModelRouter } from '../../gateway/router/model.router';
 import { logger } from '../../shared/utils/logger';
-import { ValidationOrchestrator } from '../../validation/orchestrator/validation.orchestrator';
+import { ValidationOrchestrator } from '@oneatlas/validation-engine';
 import { z } from 'zod';
 
 const DistilledContextSchema = z.object({
@@ -8,6 +8,8 @@ const DistilledContextSchema = z.object({
   keyEntities: z.array(z.string()).describe("List of core entities identified"),
   primaryGoal: z.string().describe("The main purpose of the application")
 });
+
+type DistilledContext = z.infer<typeof DistilledContextSchema>;
 
 export class ContextDistiller {
   constructor(private router: ModelRouter) {}
@@ -32,13 +34,15 @@ Focus ONLY on:
 3. High-level application category.
 Remove all fluff, conversational filler, and redundant details.`;
 
-    const result = await orchestrator.executeWithValidation({
-      prompt: longPrompt,
-      systemPrompt,
-      schemaName: 'ContextDistillation',
-      modelTier: 'FAST', // Use cheapest/fastest model for distillation
-      schema: DistilledContextSchema
-    });
+    const result = await orchestrator.executeWithValidation<DistilledContext>(
+      {
+        prompt: longPrompt,
+        systemPrompt,
+        schemaName: 'ContextDistillation',
+        modelTier: 'FAST', // Use cheapest/fastest model for distillation
+        schema: DistilledContextSchema
+      }
+    );
 
     if (!result.success) {
       logger.warn('ContextDistiller', 'DISTILL_FAILED', 'Failed to distill context. Falling back to truncation.');

@@ -3,7 +3,7 @@
  * Converts raw relation IDs into semantic selectors and form components
  */
 
-import type { EntityNode, EntityRelation } from '../../shared/types/app-understanding.types';
+import type { EntityNode, EntityRelation } from '@oneatlas/shared';
 
 interface ResolvedRelation {
   fieldName: string;

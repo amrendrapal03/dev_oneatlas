@@ -5,9 +5,9 @@
  * Allows undoing individual or multiple repairs.
  */
 
-import type { GeneratedFile } from '../../shared/types/generation.types';
+import type { GeneratedFile } from '@oneatlas/shared';
 import { repairHistoryTracker, type RepairRecord } from './repair-history';
-import { logger } from '../../shared/utils/logger';
+import { logger } from '@oneatlas/shared';
 
 export interface UndoOperation {
   id: string;

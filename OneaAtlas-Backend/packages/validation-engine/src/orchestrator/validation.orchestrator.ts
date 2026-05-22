@@ -1,13 +1,36 @@
 import { z } from 'zod';
 import { ResponseRecovery } from '../recovery/response.recovery';
-import { OutputFormatter } from '../formatters/output.formatter';
+import { OutputFormatter } from '@oneatlas/shared';
 import { calculateBackoff, delay, withTimeout, DEFAULT_RETRY_CONFIG } from '../recovery/fallback.strategies';
 import type { RetryConfig } from '../recovery/fallback.strategies';
-import type { AppUnderstanding, EntityNode } from '../../shared/types/app-understanding.types';
-import type { AIRequest, AIResponse } from '../../gateway/types/gateway.types';
-import { logger } from '../../shared/utils/logger';
-import { tracer } from '../../shared/utils/intelligence_trace';
-import { ModelRouter } from '../../gateway/router/model.router';
+import type { AppUnderstanding, EntityNode } from '@oneatlas/shared';
+import type { ModelRouter } from '@oneatlas/shared';
+import { logger, tracer } from '@oneatlas/shared';
+
+// Gateway types for provider interface compatibility
+export interface AIRequest<T = any, E = any> {
+  prompt: string;
+  systemPrompt?: string;
+  modelTier?: any; // ModelTier
+  temperature?: number;
+  maxTokens?: number;
+  schema?: z.ZodSchema<T>;
+  extractionSchema?: z.ZodSchema<E>;
+  normalizer?: (extracted: E) => any;
+  schemaName?: string;
+  schemaDescription?: string;
+}
+
+export interface AIResponse<T = any> {
+  content: string;
+  parsedOutput?: T;
+  usage: {
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+  };
+  model: string;
+}
 
 export type OrchestrationResult<T> = 
   | { success: true; data: T }
@@ -28,7 +51,7 @@ export class ValidationOrchestrator {
    * Now with adaptive cross-provider failover and health tracking.
    */
   async executeWithValidation<T>(
-    request: AIRequest<T>,
+    request: AIRequest,
     retryConfig: RetryConfig = DEFAULT_RETRY_CONFIG
   ): Promise<OrchestrationResult<T>> {
     if (!request.schema) {
@@ -45,14 +68,14 @@ export class ValidationOrchestrator {
       const attemptStart = Date.now();
       
       // Adaptive Routing: Resolve healthy provider for this attempt
-      const { provider, name: providerName } = this.router.getProviderForTask(this.taskType, attempt - 1);
+      const { provider, name: providerName } = this.router.getProviderForTask(this.taskType);
       
       try {
         logger.info('ValidationOrchestrator', 'EXECUTION_START', `Executing request '${request.schemaName}' on ${providerName} (Attempt ${attempt}/${retryConfig.maxAttempts})`);
         
         // Step 1: Execute primary provider generation
         const timeoutMs = retryConfig.timeoutMs || 60000;
-        const response: AIResponse<T> = await withTimeout(
+        const response: AIResponse = await withTimeout(
           provider.generate(request), 
           timeoutMs
         );
@@ -90,7 +113,7 @@ export class ValidationOrchestrator {
           }
 
           // SUCCESS: Record health and telemetry
-          this.router.recordSuccess(providerName);
+          this.router.recordSuccess?.(providerName);
           tracer.recordSpan({
             id: request.schemaName || 'unknown',
             tokensIn: response.usage.promptTokens,
@@ -142,8 +165,8 @@ export class ValidationOrchestrator {
           });
 
           if (recoveryResult.success && recoveryResult.data) {
-            this.router.recordSuccess(providerName);
-            return { success: true, data: recoveryResult.data };
+            this.router.recordSuccess?.(providerName);
+            return { success: true, data: recoveryResult.data as T };
           } else {
             logger.warn('ValidationOrchestrator', 'RECOVERY_FAILED', `Recovery failed on ${providerName}.`);
             attempt++;
@@ -153,7 +176,7 @@ export class ValidationOrchestrator {
       } catch (error) {
         lastError = error;
         // FAIL: Record failure to trigger failover
-        this.router.recordFailure(providerName, error);
+        this.router.recordFailure?.(providerName, error as Error);
         
         const errorMessage = error instanceof Error ? error.message : String(error);
         logger.error('ValidationOrchestrator', 'ATTEMPT_FAILED', `Attempt ${attempt} failed on ${providerName}: ${errorMessage}`);

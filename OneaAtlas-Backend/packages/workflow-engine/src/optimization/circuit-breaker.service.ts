@@ -1,4 +1,4 @@
-import { logger } from '../../shared/utils/logger';
+import { logger } from '@oneatlas/ai-engine';
 
 export interface CircuitBreakerConfig {
   failureThreshold: number;
@@ -78,7 +78,7 @@ class CircuitBreaker {
    * Transition to half-open state
    */
   private transitionToHalfOpen(): void {
-    logger.info('Circuit breaker transitioning to HALF-OPEN', {
+    logger.info('CircuitBreaker', 'STATE_TRANSITION_HALF_OPEN', 'Circuit breaker transitioning to HALF-OPEN', {
       previousState: this.state.state,
       failureCount: this.state.failureCount,
     });
@@ -95,7 +95,7 @@ class CircuitBreaker {
    * Transition to closed state
    */
   private transitionToClosed(): void {
-    logger.info('Circuit breaker transitioning to CLOSED', {
+    logger.info('CircuitBreaker', 'STATE_TRANSITION_CLOSED', 'Circuit breaker transitioning to CLOSED', {
       previousState: this.state.state,
     });
 
@@ -112,7 +112,7 @@ class CircuitBreaker {
    * Transition to open state
    */
   private transitionToOpen(): void {
-    logger.info('Circuit breaker transitioning to OPEN', {
+    logger.info('CircuitBreaker', 'STATE_TRANSITION_OPEN', 'Circuit breaker transitioning to OPEN', {
       previousState: this.state.state,
       failureCount: this.state.failureCount,
     });
@@ -132,7 +132,7 @@ class CircuitBreaker {
     this.state.successCount++;
     
     if (this.state.state === 'half-open') {
-      logger.info('Circuit breaker HALF-OPEN call succeeded', {
+      logger.info('CircuitBreaker', 'HALF_OPEN_CALL_SUCCEEDED', 'Circuit breaker HALF-OPEN call succeeded', {
         operationName,
         successCount: this.state.successCount,
         halfOpenMaxCalls: this.config.halfOpenMaxCalls,
@@ -154,7 +154,7 @@ class CircuitBreaker {
     this.recordFailure();
 
     const errorMessage = error instanceof Error ? error.message : String(error);
-    logger.warn('Circuit breaker recorded failure', {
+    logger.warn('CircuitBreaker', 'FAILURE_RECORDED', 'Circuit breaker recorded failure', {
       operationName,
       failureCount: this.state.failureCount,
       threshold: this.config.failureThreshold,
@@ -205,7 +205,7 @@ class CircuitBreaker {
    * Manually reset circuit breaker
    */
   reset(): void {
-    logger.info('Circuit breaker manually reset', {
+    logger.info('CircuitBreaker', 'MANUAL_RESET', 'Circuit breaker manually reset', {
       previousState: this.state.state,
     });
 

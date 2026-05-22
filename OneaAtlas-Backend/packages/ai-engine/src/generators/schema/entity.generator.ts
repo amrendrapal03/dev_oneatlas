@@ -1,9 +1,9 @@
-import type { AppUnderstanding } from '../../shared/types/app-understanding.types';
+import type { AppUnderstanding } from '@oneatlas/shared';
 
 import type {
   EntitySchema,
   RelationSchema,
-} from '../../shared/types/generation.types';
+} from '@oneatlas/shared';
 
 import { generateFields } from './field.generator';
 import { generateRelationships } from './relationship.generator';

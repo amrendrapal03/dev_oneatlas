@@ -58,6 +58,40 @@ importers:
         specifier: ^5.3.3
         version: 5.9.3
 
+  OneaAtlas-Backend/apps/executor:
+    dependencies:
+      '@oneatlas/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
+      '@oneatlas/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@oneatlas/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      '@upstash/redis':
+        specifier: ^1.38.0
+        version: 1.38.0
+      dotenv:
+        specifier: ^17.4.2
+        version: 17.4.2
+      http-proxy:
+        specifier: ^1.18.1
+        version: 1.18.1
+    devDependencies:
+      '@types/http-proxy':
+        specifier: ^1.17.14
+        version: 1.17.17
+      '@types/node':
+        specifier: ^20.11.0
+        version: 20.19.41
+      tsx:
+        specifier: ^4.7.1
+        version: 4.22.1
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
   OneaAtlas-Backend/apps/web:
     dependencies:
       '@anthropic-ai/sdk':
@@ -164,6 +198,12 @@ importers:
         specifier: ^5
         version: 5.9.3
 
+  OneaAtlas-Backend/packages/agent-system:
+    devDependencies:
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
   OneaAtlas-Backend/packages/ai:
     dependencies:
       '@anthropic-ai/sdk':
@@ -195,6 +235,62 @@ importers:
         specifier: ^5.3.3
         version: 5.9.3
 
+  OneaAtlas-Backend/packages/ai-engine:
+    dependencies:
+      '@anthropic-ai/sdk':
+        specifier: ^0.96.0
+        version: 0.96.0(zod@3.25.76)
+      '@google/genai':
+        specifier: ^2.2.0
+        version: 2.4.0(@modelcontextprotocol/sdk@1.29.0(zod@3.25.76))
+      '@oneatlas/cache-engine':
+        specifier: workspace:*
+        version: link:../cache-engine
+      '@oneatlas/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@oneatlas/validation-engine':
+        specifier: workspace:*
+        version: link:../validation-engine
+      '@upstash/redis':
+        specifier: ^1.34.0
+        version: 1.38.0
+      dotenv:
+        specifier: ^17.4.2
+        version: 17.4.2
+      openai:
+        specifier: ^6.37.0
+        version: 6.38.0(ws@8.20.1)(zod@3.25.76)
+      zod:
+        specifier: ^3.22.4
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^20.11.0
+        version: 20.19.41
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
+  OneaAtlas-Backend/packages/auth-engine:
+    devDependencies:
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
+  OneaAtlas-Backend/packages/cache-engine:
+    dependencies:
+      '@upstash/redis':
+        specifier: ^1.34.0
+        version: 1.38.0
+    devDependencies:
+      '@types/node':
+        specifier: ^20.11.0
+        version: 20.19.41
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
   OneaAtlas-Backend/packages/db:
     dependencies:
       '@prisma/client':
@@ -211,11 +307,122 @@ importers:
         specifier: ^5.3.3
         version: 5.9.3
 
+  OneaAtlas-Backend/packages/deployment-engine:
+    devDependencies:
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
+  OneaAtlas-Backend/packages/entity-engine:
+    devDependencies:
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
+  OneaAtlas-Backend/packages/function-engine:
+    devDependencies:
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
+  OneaAtlas-Backend/packages/integration-engine:
+    devDependencies:
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
+  OneaAtlas-Backend/packages/observability-engine:
+    devDependencies:
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
+  OneaAtlas-Backend/packages/preview-engine:
+    devDependencies:
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
+  OneaAtlas-Backend/packages/realtime-engine:
+    devDependencies:
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
   OneaAtlas-Backend/packages/shared:
     dependencies:
       zod:
         specifier: ^3.22.4
         version: 3.25.76
+    devDependencies:
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
+  OneaAtlas-Backend/packages/storage-engine:
+    devDependencies:
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
+  OneaAtlas-Backend/packages/template-engine:
+    dependencies:
+      '@oneatlas/ai-engine':
+        specifier: workspace:*
+        version: link:../ai-engine
+      '@oneatlas/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
+      '@types/node':
+        specifier: ^20.11.0
+        version: 20.19.41
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
+  OneaAtlas-Backend/packages/validation-engine:
+    dependencies:
+      '@oneatlas/ai-engine':
+        specifier: workspace:*
+        version: link:../ai-engine
+      '@oneatlas/shared':
+        specifier: workspace:*
+        version: link:../shared
+      zod:
+        specifier: ^3.22.4
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^20.11.0
+        version: 20.19.41
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
+  OneaAtlas-Backend/packages/workflow-engine:
+    dependencies:
+      '@oneatlas/ai-engine':
+        specifier: workspace:*
+        version: link:../ai-engine
+      '@oneatlas/cache-engine':
+        specifier: workspace:*
+        version: link:../cache-engine
+      '@oneatlas/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@upstash/redis':
+        specifier: ^1.34.0
+        version: 1.38.0
+    devDependencies:
+      '@types/node':
+        specifier: ^20.11.0
+        version: 20.19.41
+      typescript:
+        specifier: ^5.3.3
+        version: 5.9.3
+
+  OneaAtlas-Backend/packages/workspace-manager:
     devDependencies:
       typescript:
         specifier: ^5.3.3
@@ -2039,6 +2246,9 @@ packages:
   '@tybys/wasm-util@0.10.2':
     resolution: {integrity: sha512-RoBvJ2X0wuKlWFIjrwffGw1IqZHKQqzIchKaadZZfnNpsAYp2mM0h36JtPCjNDAHGgYez/15uMBpfGwchhiMgg==}
 
+  '@types/http-proxy@1.17.17':
+    resolution: {integrity: sha512-ED6LB+Z1AVylNTu7hdzuBqOgMnvG/ld6wGCG8wFnAzKX5uyW2K3WD52v0gnLCTK/VLpXtKckgWuyScYK6cSPaw==}
+
   '@types/json5@0.0.29':
     resolution: {integrity: sha512-dRLjCWHYg4oaA77cxO64oO+7JwCwnIzkZPdrrC71jQmQtlhM556pwKo5bUzqvZndkVbeFLIIi+9TC40JNF5hNQ==}
 
@@ -3054,6 +3264,9 @@ packages:
     resolution: {integrity: sha512-aIL5Fx7mawVa300al2BnEE4iNvo1qETxLrPI/o05L7z6go7fCw1J6EQmbK4FmJ2AS7kgVF/KEZWufBfdClMcPg==}
     engines: {node: '>= 0.6'}
 
+  eventemitter3@4.0.7:
+    resolution: {integrity: sha512-8guHBZCwKnFhYdHr2ysuRWErTwhoN2X8XELRlrRwpmfeY2jjuUN4taQMsULKUVo1K4DvZl+0pgfyoysHxvmvEw==}
+
   eventsource-parser@3.0.8:
     resolution: {integrity: sha512-70QWGkr4snxr0OXLRWsFLeRBIRPuQOvt4s8QYjmUlmlkyTZkRqS7EDVRZtzU3TiyDbXSzaOeF0XUKy8PchzukQ==}
     engines: {node: '>=18.0.0'}
@@ -3373,6 +3586,10 @@ packages:
   http-errors@2.0.1:
     resolution: {integrity: sha512-4FbRdAX+bSdmo4AUFuS0WNiPz8NgFt+r8ThgNWmlrjQjt1Q7ZR9+zTlce2859x4KSXrwIsaeTqDoKQmtP8pLmQ==}
     engines: {node: '>= 0.8'}
+
+  http-proxy@1.18.1:
+    resolution: {integrity: sha512-7mz/721AbnJwIVbnaSv1Cz3Am0ZLT/UBwkC92VlxhXv/k/BBQfM2fXElQNC27BVGr0uwUpplYPQM9LnaBMR5NQ==}
+    engines: {node: '>=8.0.0'}
 
   https-proxy-agent@5.0.1:
     resolution: {integrity: sha512-dFcAjpTQFgoLMzC2VwU+C/CbS7uRL0lWmxDITmqm7C+7F0Odmj6s9l6alZc6AELXhrnggM2CeWSXHGOdX2YtwA==}
@@ -4296,6 +4513,9 @@ packages:
   require-from-string@2.0.2:
     resolution: {integrity: sha512-Xf0nWe6RseziFMu+Ap9biiUbmplq6S9/p+7w7YXP/JBHhrUDDUhwa+vANyubuqfZWTveU//DYVGsDG7RKL/vEw==}
     engines: {node: '>=0.10.0'}
+
+  requires-port@1.0.0:
+    resolution: {integrity: sha512-KigOCHcocU3XODJxsu8i/j8T9tzT4adHiecwORRQ0ZZFcp7ahwXuRU1m+yuO90C5ZUyGeGfocHDI14M3L3yDAQ==}
 
   resolve-from@4.0.0:
     resolution: {integrity: sha512-pb/MYmXstAkysRFx8piNI1tGFNQIFA3vkE3Gq4EuA1dF6gHp/+vgZqsCGJapvy8N3Q+4o7FwvquPJcnZ7RYy4g==}
@@ -5509,6 +5729,19 @@ snapshots:
       - supports-color
       - utf-8-validate
 
+  '@google/genai@2.4.0(@modelcontextprotocol/sdk@1.29.0(zod@3.25.76))':
+    dependencies:
+      google-auth-library: 10.6.2
+      p-retry: 4.6.2
+      protobufjs: 7.5.8
+      ws: 8.20.1
+    optionalDependencies:
+      '@modelcontextprotocol/sdk': 1.29.0(zod@3.25.76)
+    transitivePeerDependencies:
+      - bufferutil
+      - supports-color
+      - utf-8-validate
+
   '@google/genai@2.4.0(@modelcontextprotocol/sdk@1.29.0(zod@4.4.3))':
     dependencies:
       google-auth-library: 10.6.2
@@ -6666,6 +6899,10 @@ snapshots:
       tslib: 2.8.1
     optional: true
 
+  '@types/http-proxy@1.17.17':
+    dependencies:
+      '@types/node': 20.19.41
+
   '@types/json5@0.0.29': {}
 
   '@types/node@20.19.41':
@@ -7791,6 +8028,8 @@ snapshots:
 
   etag@1.8.1: {}
 
+  eventemitter3@4.0.7: {}
+
   eventsource-parser@3.0.8: {}
 
   eventsource@3.0.7:
@@ -8163,6 +8402,14 @@ snapshots:
       setprototypeof: 1.2.0
       statuses: 2.0.2
       toidentifier: 1.0.1
+
+  http-proxy@1.18.1:
+    dependencies:
+      eventemitter3: 4.0.7
+      follow-redirects: 1.16.0
+      requires-port: 1.0.0
+    transitivePeerDependencies:
+      - debug
 
   https-proxy-agent@5.0.1:
     dependencies:
@@ -9116,6 +9363,8 @@ snapshots:
   require-directory@2.1.1: {}
 
   require-from-string@2.0.2: {}
+
+  requires-port@1.0.0: {}
 
   resolve-from@4.0.0: {}
 

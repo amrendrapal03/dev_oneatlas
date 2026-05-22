@@ -5,7 +5,8 @@
  * Allows cancelling running or queued operations.
  */
 
-import { logger } from '../../shared/utils/logger';
+import { logger } from '@oneatlas/ai-engine';
+
 
 export interface CancellationToken {
   id: string;

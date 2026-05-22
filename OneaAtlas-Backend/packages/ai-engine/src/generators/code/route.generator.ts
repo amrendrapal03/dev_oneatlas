@@ -5,7 +5,7 @@ import type {
   EntitySchema,
   NavItem,
   RouteDefinition,
-} from '../../shared/types/generation.types';
+} from '@oneatlas/shared';
 
 const ICON_RULES: Array<{
   patterns: string[];

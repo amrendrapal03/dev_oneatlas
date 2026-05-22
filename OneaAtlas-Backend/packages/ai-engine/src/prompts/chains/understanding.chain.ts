@@ -1,14 +1,11 @@
 import { ChainRunner, ChainStep } from './chain.runner';
 import { ModelRouter } from '../../gateway/router/model.router';
-import { ValidationOrchestrator } from '../../validation/orchestrator/validation.orchestrator';
+import { ValidationOrchestrator, AppUnderstandingSchema, AppUnderstanding, AppUnderstandingExtractionSchema, normalizeUnderstanding, aiOutputCalibration } from '@oneatlas/validation-engine';
 import { AIRequest } from '../../gateway/types/gateway.types';
-import { AppUnderstandingSchema, AppUnderstanding } from '../../validation/schemas/app-understanding.schema';
-import { AppUnderstandingExtractionSchema } from '../../validation/schemas/app-understanding.extraction.schema';
-import { normalizeUnderstanding } from '../../validation/schemas/app-understanding.normalizer';
 import { UNDERSTANDING_SYSTEM_PROMPT } from '../system/understanding.system';
 import { operationalRealism } from '../../understanding/advanced/operational-realism';
 import { antiGeneric } from '../../understanding/advanced/anti-generic';
-import { aiOutputCalibration } from '../../calibration/ai-output-calibration';
+
 
 /**
  * Builds and executes the orchestrated multi-step chain for App Understanding.
@@ -64,7 +61,7 @@ export class UnderstandingChain {
         execute: async (router, ctx) => {
           // Enhance the understanding with operational realism
           const understanding = ctx.architecture_extraction as AppUnderstanding;
-          const enhanced = operationalRealism.enhance(understanding);
+          const enhanced = operationalRealism.enhance(understanding as any);
 
           // Merge enhancements back into understanding
           return {
@@ -83,7 +80,7 @@ export class UnderstandingChain {
         execute: async (router, ctx) => {
           // Detect and prevent generic patterns
           const understanding = ctx.operational_realism_enhancement as AppUnderstanding;
-          const detection = antiGeneric.detectGenericPatterns(understanding);
+          const detection = antiGeneric.detectGenericPatterns(understanding as any);
 
           // If generic patterns are detected, log warnings but don't block
           if (detection.isGeneric) {

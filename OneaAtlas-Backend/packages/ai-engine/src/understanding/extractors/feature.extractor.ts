@@ -1,7 +1,7 @@
 import { ModelRouter } from '../../gateway/router/model.router';
-import { ValidationOrchestrator } from '../../validation/orchestrator/validation.orchestrator';
-import { CRITICAL_RETRY_CONFIG } from '../../validation/recovery/fallback.strategies';
-import { FeatureSchema, FeatureArchitecture } from '../../validation/schemas/feature.schema';
+import { ValidationOrchestrator } from '@oneatlas/validation-engine';
+import { CRITICAL_RETRY_CONFIG } from '@oneatlas/validation-engine';
+import { FeatureSchema, FeatureArchitecture } from '@oneatlas/validation-engine';
 
 export class FeatureExtractor {
   constructor(private router: ModelRouter) {}
@@ -13,9 +13,10 @@ export class FeatureExtractor {
     const { config } = this.router.getProviderForTask('FEATURE_EXTRACTION');
     const orchestrator = new ValidationOrchestrator(this.router, 'FEATURE_EXTRACTION');
 
-    const result = await orchestrator.executeWithValidation({
-      prompt: promptContext,
-      systemPrompt: `SYSTEM: Senior AI Software Architect with expertise in full-stack application design.
+    const result = await orchestrator.executeWithValidation<FeatureArchitecture>(
+      {
+        prompt: promptContext,
+        systemPrompt: `SYSTEM: Senior AI Software Architect with expertise in full-stack application design.
 TASK: Extract a comprehensive Intent Graph from the user's software description with deep semantic understanding.
 
 ANALYSIS REQUIREMENTS:
@@ -61,10 +62,12 @@ Return a STRICT JSON object matching this structure:
   }],
   "workflows": [{ "id": "wf_onboarding", "name": "User Onboarding", "description": "Complete new user registration flow", "triggerType": "USER_ACTION", "executionMode": "SYNC", "steps": ["Validate email format", "Check for existing user", "Create account", "Send welcome email", "Redirect to dashboard"] }]
 }`,
-      schemaName: 'FeatureExtraction',
-      modelTier: config.preferredTier,
-      schema: FeatureSchema
-    }, CRITICAL_RETRY_CONFIG);
+        schemaName: 'FeatureExtraction',
+        modelTier: config.preferredTier,
+        schema: FeatureSchema
+      }, 
+      CRITICAL_RETRY_CONFIG
+    );
 
     if (result.success) return result.data;
     

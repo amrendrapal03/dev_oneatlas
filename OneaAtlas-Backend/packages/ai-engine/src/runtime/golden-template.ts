@@ -1,4 +1,4 @@
-import type { GeneratedFile } from '../shared/types/generation.types';
+import type { GeneratedFile } from '@oneatlas/shared';
 
 const normalizePath = (value: string) => value.replace(/\\/g, '/').replace(/^\/+/, '');
 

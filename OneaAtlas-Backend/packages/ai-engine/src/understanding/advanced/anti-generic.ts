@@ -12,7 +12,7 @@
  * - Pattern variation suggestions
  */
 
-import type { AppUnderstanding } from '../../validation/schemas/app-understanding.schema';
+import type { AppUnderstanding } from '@oneatlas/shared';
 
 export interface GenericPatternDetection {
   isGeneric: boolean;
@@ -259,7 +259,7 @@ export class AntiGenericSystem {
 
     for (const workflow of workflows) {
       // Extract workflow pattern
-      const pattern = `${workflow.trigger || 'user_action'}:${workflow.executionMode || 'SYNC'}:${workflow.steps?.length || 0}`;
+      const pattern = `${workflow.trigger || workflow.triggerType || 'user_action'}:${workflow.executionMode || 'SYNC'}:${workflow.steps?.length || 0}`;
       const count = workflowPatterns.get(pattern) || 0;
       workflowPatterns.set(pattern, count + 1);
     }
@@ -322,7 +322,7 @@ export class AntiGenericSystem {
     diversity += (entityTypes.size / understanding.entities.length) * 0.2;
 
     // Workflow diversity
-    const workflowTriggers = new Set(understanding.workflows.map(w => w.trigger || 'user_action'));
+    const workflowTriggers = new Set(understanding.workflows.map(w => (w as any).trigger || w.triggerType || 'user_action'));
     diversity += (workflowTriggers.size / understanding.workflows.length) * 0.1;
 
     return Math.min(1, diversity);
@@ -348,7 +348,7 @@ export class AntiGenericSystem {
 
     if (understanding.entities.length > 2) {
       const uniqueRelations = new Set(
-        understanding.entities.flatMap(e => e.relationships?.map((r: any) => r.type) || [])
+        understanding.entities.flatMap(e => ((e as any).relationships || e.relations)?.map((r: any) => r.type) || [])
       ).size;
       if (uniqueRelations === 1) {
         suggestions.push('Use diverse relation types between entities for richer data modeling');

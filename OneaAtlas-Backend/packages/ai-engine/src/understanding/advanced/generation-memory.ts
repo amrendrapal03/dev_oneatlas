@@ -8,7 +8,7 @@
  * - Consistency validation
  */
 
-import type { AppUnderstanding, EntityNode, WorkflowNode, PageNode } from '../../shared/types/app-understanding.types';
+import type { AppUnderstanding, EntityNode, WorkflowNode, PageNode } from '@oneatlas/shared';
 
 export interface GenerationMemory {
   sessionId: string;

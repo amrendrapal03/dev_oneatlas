@@ -8,7 +8,7 @@
 import type {
   EntitySchema,
   GeneratedFile,
-} from '../../shared/types/generation.types';
+} from '@oneatlas/shared';
 
 import { logger } from '../../shared/utils/logger';
 

@@ -5,7 +5,7 @@
  * Provides version comparison and rollback capabilities.
  */
 
-import type { GeneratedFile } from '../../shared/types/generation.types';
+import type { GeneratedFile } from '@oneatlas/shared';
 import { logger } from '../../shared/utils/logger';
 
 export interface VersionRecord {

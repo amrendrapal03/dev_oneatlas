@@ -1,7 +1,7 @@
 import { ModelRouter } from '../../gateway/router/model.router';
-import { ValidationOrchestrator } from '../../validation/orchestrator/validation.orchestrator';
-import { FAST_RETRY_CONFIG } from '../../validation/recovery/fallback.strategies';
-import { IntentSchema } from '../../validation/schemas/intent.schema';
+import { ValidationOrchestrator } from '@oneatlas/validation-engine';
+import { FAST_RETRY_CONFIG } from '@oneatlas/validation-engine';
+import { IntentSchema, type Intent } from '@oneatlas/validation-engine';
 
 export class IntentExtractor {
   constructor(private router: ModelRouter) {}
@@ -15,14 +15,17 @@ export class IntentExtractor {
     const orchestrator = new ValidationOrchestrator(this.router, 'INTENT_EXTRACTION');
 
     // Intent is lightweight metadata. Fail fast and fallback cleanly if needed.
-    const result = await orchestrator.executeWithValidation({
-      prompt,
-      systemPrompt: `App classification engine. Extract the primary name/title of the software application.
+    const result = await orchestrator.executeWithValidation<Intent>(
+      {
+        prompt,
+        systemPrompt: `App classification engine. Extract the primary name/title of the software application.
 Reply ONLY with EXACT JSON: {"primaryIntent": "App Name Here"} (3-7 words).`,
-      schemaName: 'IntentExtraction',
-      modelTier: config.preferredTier,
-      schema: IntentSchema
-    }, FAST_RETRY_CONFIG);
+        schemaName: 'IntentExtraction',
+        modelTier: config.preferredTier,
+        schema: IntentSchema
+      }, 
+      FAST_RETRY_CONFIG
+    );
 
     if (result.success) return result.data.primaryIntent;
     return "Custom Application";

@@ -13,7 +13,7 @@ import {
 
 import type {
   AppUnderstanding,
-} from '../../shared/types/app-understanding.types';
+} from '@oneatlas/shared';
 
 export interface BenchmarkPrompt {
   id: string;

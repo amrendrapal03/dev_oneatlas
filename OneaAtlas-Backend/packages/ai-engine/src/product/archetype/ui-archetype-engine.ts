@@ -6,7 +6,8 @@
  */
 
 import { logger } from '../../shared/utils/logger';
-import { ArchetypeDefinition } from './archetype-registry';
+import type { ArchetypeDefinition } from './archetype-registry';
+export type { ArchetypeDefinition };
 import { ClassificationResult, archetypeClassifier } from './archetype-classifier';
 import { SelectionResult, archetypeSelector } from './archetype-selector';
 

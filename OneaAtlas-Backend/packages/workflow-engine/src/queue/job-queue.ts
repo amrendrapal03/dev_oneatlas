@@ -5,7 +5,8 @@
  * Provides BullMQ integration for Redis-backed queue.
  */
 
-import { logger } from '../shared/utils/logger';
+import { logger } from '@oneatlas/ai-engine';
+
 
 export interface JobData {
   type: string;

@@ -11,13 +11,13 @@
  * - Visual comparison benchmarking
  */
 
-import type { AppUnderstanding } from '../validation/schemas/app-understanding.schema';
-import { logger } from '../shared/utils/logger';
+import type { AppUnderstanding } from '../schemas/app-understanding.schema';
+import { logger } from '@oneatlas/shared';
 
 export interface CalibrationMetrics {
   overallScore: number; // 0-100
   dimensions: {
-    outputQuality: QualityMetrics;
+    outputQuality: CalibrationQualityMetrics;
     domainDifferentiation: DomainMetrics;
     workflowRealism: WorkflowMetrics;
     layoutDiversity: LayoutMetrics;
@@ -28,7 +28,7 @@ export interface CalibrationMetrics {
   benchmarkComparison?: BenchmarkComparison;
 }
 
-export interface QualityMetrics {
+export interface CalibrationQualityMetrics {
   score: number; // 0-100
   completeness: number; // 0-100
   consistency: number; // 0-100
@@ -164,7 +164,7 @@ export class AIOutputCalibration {
   /**
    * Measure output quality
    */
-  private measureOutputQuality(understanding: AppUnderstanding): QualityMetrics {
+  private measureOutputQuality(understanding: AppUnderstanding): CalibrationQualityMetrics {
     const issues: string[] = [];
     let completeness = 100;
     let consistency = 100;
@@ -652,7 +652,7 @@ export class AIOutputCalibration {
   /**
    * Get default metrics
    */
-  private getDefaultQualityMetrics(): QualityMetrics {
+  private getDefaultQualityMetrics(): CalibrationQualityMetrics {
     return {
       score: 50,
       completeness: 50,

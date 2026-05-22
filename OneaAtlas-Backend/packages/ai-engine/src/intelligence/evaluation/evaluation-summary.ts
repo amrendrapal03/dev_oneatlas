@@ -137,6 +137,7 @@ export const EVALUATION_SUMMARY = {
         { components: 2, layout: 'grid', adaptability: 0.82 },
       ],
     },
+  },
 };
 
 export const RECOMMENDATIONS = [

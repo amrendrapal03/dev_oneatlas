@@ -1,7 +1,7 @@
 import type {
   AppRouteConfig,
   GeneratedFile,
-} from '../../shared/types/generation.types';
+} from '@oneatlas/shared';
 
 export const generateLayouts = (
   routeConfig: AppRouteConfig,
