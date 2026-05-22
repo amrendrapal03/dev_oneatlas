@@ -26,7 +26,8 @@ import {
   supportGenerator,
   workflowGenerator,
 } from '../../generators/index';
-import { generatedOutputValidator } from '../../validation/compiler/generated-output.validator';
+import { generatedOutputValidator } from '../../validation/generated-output.validator';
+import { errorCorrector } from '../../validation/error-corrector';
 
 export interface PipelineContext {
   runId: string;
@@ -55,9 +56,29 @@ export interface PipelineStep {
 const generatePageFiles = (
   entities: EntitySchema[],
 ): GeneratedFile[] => {
-  return entities.flatMap((entity) =>
+  const files = entities.flatMap((entity) =>
     pageGenerator.generate(entity),
   );
+
+  // Validate generated page files
+  files.forEach(file => {
+    const validation = generatedOutputValidator.validate(file.content, file.fileType);
+    if (!validation.isValid) {
+      logger.warn('pipeline', 'validation', `Validation failed for ${file.filePath}`, { errors: validation.errors });
+      
+      // Attempt automatic error correction
+      const correction = errorCorrector.correct(file.content, validation.errors);
+      if (correction.success) {
+        file.content = correction.correctedCode;
+        logger.info('pipeline', 'correction', `Auto-corrected ${file.filePath}`, { corrections: correction.corrections });
+      }
+    }
+    if (validation.warnings.length > 0) {
+      logger.warn('pipeline', 'validation', `Warnings for ${file.filePath}`, { warnings: validation.warnings });
+    }
+  });
+
+  return files;
 };
 
 const generateApiFiles = (
@@ -76,12 +97,13 @@ const generateComponentFiles = (
   );
 };
 
-const generateValidationFiles = (
+const generateValidationFiles = async (
   entities: EntitySchema[],
-): GeneratedFile[] => {
-  return entities.map((entity) =>
-    validationGenerator.generate(entity),
+): Promise<GeneratedFile[]> => {
+  const files = await Promise.all(
+    entities.map((entity) => validationGenerator.generate(entity)),
   );
+  return files;
 };
 
 const generateSupportFiles = (): GeneratedFile[] => {
@@ -193,7 +215,7 @@ export const PIPELINE_STEPS: PipelineStep[] = [
     name: 'Validation Module Generation',
     run: async (context) => {
       const files =
-        generateValidationFiles(
+        await generateValidationFiles(
           context.entitySchemas!,
         );
 
@@ -338,7 +360,7 @@ export const PIPELINE_STEPS: PipelineStep[] = [
         ...context,
         prismaSchema: validation.prismaSchema,
         generatedFiles: validation.files.filter(
-          (file) => file.filePath !== 'prisma/schema.prisma',
+          (file: GeneratedFile) => file.filePath !== 'prisma/schema.prisma',
         ),
         result,
       };

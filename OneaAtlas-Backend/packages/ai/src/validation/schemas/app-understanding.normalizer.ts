@@ -53,7 +53,9 @@ export function normalizeUnderstanding(extracted: AppUnderstandingExtraction): a
       attributes: (e.attributes || []).map(a => ({
         name: a.name,
         type: a.type || 'string',
-        isRequired: a.isRequired ?? false
+        isRequired: a.isRequired ?? false,
+        uiComponent: a.uiComponent,
+        enumValues: a.enumValues
       })),
       relationships: (e.relationships || []).map(r => ({
         targetEntity: r.targetEntity,

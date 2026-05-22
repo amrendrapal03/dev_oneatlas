@@ -4,13 +4,33 @@ import type {
   GeneratedFile,
 } from '../../shared/types/generation.types';
 import { enumRenderer } from '../shared/enum-renderer';
+import { templateBasedGenerator } from '../../templates/template-generator';
 
 const EXCLUDED_FIELDS = ['id', 'createdAt', 'updatedAt', 'tenantId'];
 
 /**
+ * Infer domain from entity schema
+ */
+const inferDomainFromEntity = (entity: EntitySchema): string => {
+  const entityName = entity.name.toLowerCase();
+  
+  if (entityName.includes('patient') || entityName.includes('doctor') || entityName.includes('medical') || entityName.includes('appointment')) return 'healthcare';
+  if (entityName.includes('customer') || entityName.includes('lead') || entityName.includes('opportunity')) return 'crm';
+  if (entityName.includes('order') || entityName.includes('product') || entityName.includes('cart')) return 'ecommerce';
+  if (entityName.includes('candidate') || entityName.includes('job') || entityName.includes('application')) return 'ats';
+  if (entityName.includes('invoice') || entityName.includes('payment') || entityName.includes('expense')) return 'finance';
+  if (entityName.includes('shipment') || entityName.includes('delivery') || entityName.includes('logistics')) return 'logistics';
+  if (entityName.includes('ticket') || entityName.includes('support') || entityName.includes('issue')) return 'support';
+  if (entityName.includes('task') || entityName.includes('project') || entityName.includes('workflow')) return 'project_management';
+  if (entityName.includes('course') || entityName.includes('student') || entityName.includes('enrollment')) return 'education';
+  
+  return 'generic';
+};
+
+/**
  * Map field to Zod validation schema with semantic intelligence
  */
-const mapZodType = (field: FieldSchema): string => {
+const mapZodType = (field: FieldSchema, domain?: string, entityName?: string): string => {
   let schema: string;
 
   // Handle enum fields with semantic labels
@@ -18,30 +38,17 @@ const mapZodType = (field: FieldSchema): string => {
     const validation = enumRenderer.generateEnumValidation(field.enumValues);
     schema = validation;
   } else {
-    switch (field.prismaType) {
-      case 'Int':
-        schema = 'z.coerce.number().int()';
-        break;
-      case 'Float':
-        schema = 'z.coerce.number()';
-        break;
-      case 'Boolean':
-        schema = 'z.coerce.boolean()';
-        break;
-      case 'DateTime':
-        schema = 'z.coerce.date()';
-        break;
-      case 'String[]':
-        schema = 'z.array(z.string())';
-        break;
-      case 'Int[]':
-        schema = 'z.array(z.coerce.number().int())';
-        break;
-      case 'Json':
-        schema = 'z.unknown()';
-        break;
-      default:
-        schema = 'z.string()';
+    // Infer enum values for select-like UI components if not provided
+    if (field.uiComponent && ['Select', 'Combobox', 'Radio', 'Multiselect'].includes(field.uiComponent)) {
+      const inferredValues = enumRenderer.inferEnumValuesFromSemantic(field.semanticType || field.name, domain, entityName);
+      if (inferredValues && inferredValues.length > 0) {
+        const validation = enumRenderer.generateEnumValidation(inferredValues);
+        schema = validation;
+      } else {
+        schema = getDefaultZodType(field);
+      }
+    } else {
+      schema = getDefaultZodType(field);
     }
   }
 
@@ -62,14 +69,38 @@ const mapZodType = (field: FieldSchema): string => {
 };
 
 /**
+ * Get default Zod type for field
+ */
+const getDefaultZodType = (field: FieldSchema): string => {
+  switch (field.prismaType) {
+    case 'Int':
+      return 'z.coerce.number().int()';
+    case 'Float':
+      return 'z.coerce.number()';
+    case 'Boolean':
+      return 'z.coerce.boolean()';
+    case 'DateTime':
+      return 'z.coerce.date()';
+    case 'String[]':
+      return 'z.array(z.string())';
+    case 'Int[]':
+      return 'z.array(z.coerce.number().int())';
+    case 'Json':
+      return 'z.unknown()';
+    default:
+      return 'z.string()';
+  }
+};
+
+/**
  * Build Zod schema shape from fields
  */
-const buildShape = (entity: EntitySchema): string => {
+const buildShape = (entity: EntitySchema, domain?: string): string => {
   return entity.fields
     .filter((field) => !EXCLUDED_FIELDS.includes(field.name))
     .map((field) => {
       const fieldName = field.name;
-      const schema = mapZodType(field);
+      const schema = mapZodType(field, domain, entity.name);
       const description = field.description
         ? ` // ${field.description}`
         : '';
@@ -79,10 +110,24 @@ const buildShape = (entity: EntitySchema): string => {
     .join('\n');
 };
 
-export const generateValidationModule = (
+export const generateValidationModule = async (
   entity: EntitySchema,
-): GeneratedFile => {
-  const shape = buildShape(entity);
+  domain?: string,
+): Promise<GeneratedFile> => {
+  const inferredDomain = domain || inferDomainFromEntity(entity);
+  
+  // Try to use template-based generation first
+  if (templateBasedGenerator.canGenerate(entity, inferredDomain)) {
+    try {
+      return await templateBasedGenerator.generateValidation(entity, inferredDomain);
+    } catch (error) {
+      // Fall back to traditional generation if template fails
+      console.warn(`Template generation failed for ${entity.name}, falling back to traditional generation`, error);
+    }
+  }
+  
+  // Traditional generation fallback
+  const shape = buildShape(entity, inferredDomain);
 
   return {
     filePath: `lib/validations/${entity.nameSlug}.ts`,

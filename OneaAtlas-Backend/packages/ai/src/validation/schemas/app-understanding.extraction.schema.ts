@@ -3,7 +3,9 @@ import { z } from 'zod';
 export const EntityAttributeExtractionSchema = z.object({
   name: z.string(),
   type: z.string(),
-  isRequired: z.boolean().optional()
+  isRequired: z.boolean().optional(),
+  uiComponent: z.string().optional(),
+  enumValues: z.array(z.string()).optional()
 });
 
 export const EntityExtractionSchema = z.object({

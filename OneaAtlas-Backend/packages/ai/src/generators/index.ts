@@ -55,10 +55,21 @@ import {
   workflowGenerator,
 } from './code/workflow.generator';
 
+import {
+  intelligenceGenerationPipeline,
+} from './intelligence/intelligence-generation-pipeline';
+
 export class GenerationEngine {
   async generate(
     understanding: AppUnderstanding,
+    useIntelligencePipeline: boolean = true,
   ): Promise<GenerationResult> {
+    // Use intelligence-driven pipeline if enabled
+    if (useIntelligencePipeline) {
+      return intelligenceGenerationPipeline.generate(understanding);
+    }
+
+    // Fallback to legacy pipeline
     const entitySchemas =
       generateEntitySchemas(understanding);
 
@@ -89,7 +100,7 @@ export class GenerationEngine {
       );
 
       files.push(
-        validationGenerator.generate(entity),
+        ...validationGenerator.generate(entity),
       );
     }
 
@@ -198,3 +209,7 @@ export {
 export {
   workflowGenerator,
 } from './code/workflow.generator';
+
+export {
+  intelligenceGenerationPipeline,
+} from './intelligence/intelligence-generation-pipeline';

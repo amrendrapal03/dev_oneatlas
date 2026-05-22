@@ -177,9 +177,12 @@ export function generateEnumValidation(enumValues: string[]): string {
 
 /**
  * Infer enum values from field semantics if not explicitly provided
+ * Enhanced with domain-specific enum values
  */
 export function inferEnumValuesFromSemantic(
   semanticType: string,
+  domain?: string,
+  entityName?: string,
 ): string[] | undefined {
   const inferred: Record<string, string[]> = {
     status: ['draft', 'active', 'archived'],
@@ -188,6 +191,80 @@ export function inferEnumValuesFromSemantic(
     role: ['admin', 'user', 'guest'],
     category: ['product', 'service'],
   };
+
+  // Domain-specific enum values with entity context
+  const domainSpecific: Record<string, Record<string, string[]>> = {
+    healthcare: {
+      // Patient-specific statuses
+      patientStatus: ['Active', 'Inactive', 'Deceased', 'Transferred', 'Discharged'],
+      // Appointment-specific statuses
+      appointmentStatus: ['Scheduled', 'Confirmed', 'In Progress', 'Completed', 'Cancelled', 'No Show', 'Rescheduled'],
+      // Doctor-specific statuses
+      doctorStatus: ['Active', 'On Leave', 'Retired', 'Suspended'],
+      // Generic healthcare statuses (fallback)
+      status: ['Active', 'Inactive', 'Archived'],
+      // Appointment reasons
+      reason: ['Consultation', 'Follow-up', 'Emergency', 'Routine Checkup', 'Surgery', 'Lab Work', 'Imaging', 'Vaccination'],
+      // Healthcare priority
+      priority: ['Low', 'Medium', 'High', 'Urgent', 'Critical'],
+    },
+    crm: {
+      status: ['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'],
+      priority: ['Low', 'Medium', 'High', 'Critical'],
+      stage: ['Prospecting', 'Qualification', 'Proposal', 'Negotiation', 'Closed'],
+    },
+    ecommerce: {
+      status: ['Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled', 'Refunded'],
+      priority: ['Low', 'Medium', 'High', 'Urgent'],
+    },
+    project_management: {
+      status: ['Todo', 'In Progress', 'In Review', 'Done', 'Blocked'],
+      priority: ['Low', 'Medium', 'High', 'Critical'],
+    },
+  };
+
+  // Check domain-specific enums first
+  if (domain && domainSpecific[domain]) {
+    const domainEnums = domainSpecific[domain];
+    
+    // Entity-specific enum inference
+    if (entityName) {
+      const entityLower = entityName.toLowerCase();
+      
+      // Patient entity specific
+      if (entityLower.includes('patient')) {
+        if (semanticType === 'status' || semanticType === 'patientstatus') {
+          return domainEnums.patientStatus;
+        }
+      }
+      
+      // Appointment entity specific
+      if (entityLower.includes('appointment')) {
+        if (semanticType === 'status' || semanticType === 'appointmentstatus') {
+          return domainEnums.appointmentStatus;
+        }
+      }
+      
+      // Doctor entity specific
+      if (entityLower.includes('doctor')) {
+        if (semanticType === 'status' || semanticType === 'doctorstatus') {
+          return domainEnums.doctorStatus;
+        }
+      }
+    }
+    
+    // Check for exact semantic type match
+    if (domainEnums[semanticType]) {
+      return domainEnums[semanticType];
+    }
+    
+    // Also check for partial matches (e.g., 'status' matches 'appointmentStatus')
+    for (const [key, values] of Object.entries(domainEnums)) {
+      if (semanticType.includes(key) || key.includes(semanticType)) {
+        return values;
+      }
+    }
+  }
 
   return inferred[semanticType];
 }
@@ -199,6 +276,8 @@ export function createSmartEnum(
   enumValues: string[] | undefined,
   fieldName: string,
   semanticType?: string,
+  domain?: string,
+  entityName?: string,
 ): {
   values: string[];
   labels: Record<string, string>;
@@ -208,7 +287,7 @@ export function createSmartEnum(
   let finalValues = enumValues;
 
   if (!finalValues || finalValues.length === 0) {
-    finalValues = inferEnumValuesFromSemantic(semanticType || '') || [];
+    finalValues = inferEnumValuesFromSemantic(semanticType || '', domain, entityName) || [];
   }
 
   const options = renderEnumOptions(finalValues, fieldName);

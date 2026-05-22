@@ -7,7 +7,7 @@
 
 import type { GeneratedFile, GenerationResult } from '../../shared/types/generation.types';
 import { previewValidator, type PreviewValidationIssue, type PreviewValidationResult } from '../preview/preview.validator';
-import { generatedOutputValidator, type CompileValidationIssue, type CompileValidationResult } from '../compiler/generated-output.validator';
+import { generatedOutputValidator, type CompileValidationResult, type CompileValidationIssue } from '../generated-output.validator';
 import { safeComponentRegistry } from '../registry/safe-component.registry';
 import { semanticValidator, type SemanticValidationIssue } from '../semantic/semantic-validator';
 import { accessibilityValidator, type AccessibilityValidationIssue } from '../accessibility/accessibility-validator';

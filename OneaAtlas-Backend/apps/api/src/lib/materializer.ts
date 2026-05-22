@@ -874,6 +874,7 @@ export async function materializeWorkspace(
         ...process.env,
         PORT: String(port),
         NODE_ENV: 'development',
+        PREVIEW_MODE: 'true',
       },
       shell: true
     });

@@ -35,6 +35,7 @@ const buildListRoute = (
   entity: EntitySchema,
 ): GeneratedFile => {
   const delegate = lowerFirst(entity.name);
+  const searchable = getSearchableFields(entity);
 
   return {
     filePath: `app/api/${entity.nameSlug}/route.ts`,
@@ -44,6 +45,9 @@ const buildListRoute = (
 import { prisma } from '@/lib/prisma';
 import { getTenantId } from '@/lib/tenant';
 import { ${entity.name}CreateSchema } from '@/lib/validations/${entity.nameSlug}';
+import { mockStorage } from '@/lib/mock-storage';
+
+const USE_MOCK_STORAGE = process.env.PREVIEW_MODE === 'true' || !process.env.DATABASE_URL;
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -51,6 +55,30 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(Math.max(Number(searchParams.get('limit') ?? '20'), 1), 100);
   const search = searchParams.get('search')?.trim();
   const tenantId = await getTenantId(request);
+
+  if (USE_MOCK_STORAGE) {
+    const where: any = { tenantId };
+    if (search) {
+      where.OR = [
+${searchable.map((field) => `        { ${field.name}: { contains: search } },`).join('\n')}
+      ];
+    }
+
+    const result = await mockStorage.findMany('${delegate}', where, {
+      skip: (page - 1) * limit,
+      take: limit,
+    });
+
+    return NextResponse.json({
+      data: result.data,
+      meta: {
+        total: result.total,
+        page,
+        limit,
+        totalPages: Math.ceil(result.total / limit),
+      },
+    });
+  }
 
   const where = {
     tenantId${buildSearchWhere(entity)}
@@ -80,10 +108,20 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const validated = ${entity.name}CreateSchema.parse(await request.json());
+    const tenantId = await getTenantId(request);
+
+    if (USE_MOCK_STORAGE) {
+      const data = await mockStorage.create('${delegate}', {
+        ...validated,
+        tenantId,
+      });
+      return NextResponse.json({ data }, { status: 201 });
+    }
+
     const data = await prisma.${delegate}.create({
       data: {
         ...validated,
-        tenantId: await getTenantId(request),
+        tenantId,
       },
     });
 

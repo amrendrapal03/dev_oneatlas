@@ -14,9 +14,9 @@ export interface HotReloadConfig {
 }
 
 const DEFAULT_CONFIG: HotReloadConfig = {
-  enableHotReload: true,
-  reloadDebounceMs: 100,
-  enableOptimisticUpdates: true,
+  enableHotReload: false,
+  reloadDebounceMs: 1000,
+  enableOptimisticUpdates: false,
 };
 
 export interface ReloadRequest {

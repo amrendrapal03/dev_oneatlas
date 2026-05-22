@@ -134,12 +134,22 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     const stream = new ReadableStream({
       async start(controller) {
         const startTime = Date.now();
+        let controllerClosed = false;
+        
         const send = (event: string, data: unknown) => {
-          controller.enqueue(
-            encoder.encode(
-              `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
-            )
-          );
+          if (controllerClosed) {
+            return;
+          }
+          try {
+            controller.enqueue(
+              encoder.encode(
+                `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
+              )
+            );
+          } catch (error) {
+            // Controller is already closed, ignore the error
+            controllerClosed = true;
+          }
         };
 
         try {
@@ -325,7 +335,12 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
             diagnostic: diagnosis,
           });
         } finally {
-          controller.close();
+          controllerClosed = true;
+          try {
+            controller.close();
+          } catch (error) {
+            // Controller already closed, ignore
+          }
         }
       },
     });

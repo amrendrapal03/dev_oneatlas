@@ -63,7 +63,7 @@ export interface WorkflowNode {
 
 export interface AppUnderstanding {
   appName: string;
-  appType: 'dashboard' | 'e-commerce' | 'social' | 'productivity' | 'internal-tool' | 'other';
+  appType: 'dashboard' | 'e-commerce' | 'social' | 'productivity' | 'internal-tool' | 'crm' | 'saas' | 'other';
   features: FeatureNode[];
   pages: PageNode[];
   entities: EntityNode[];
@@ -71,6 +71,12 @@ export interface AppUnderstanding {
   metadata?: {
     rawPrompt?: string;
   };
+  operationalContext?: any;
+  realisticKPIs?: any;
+  roleBasedDashboards?: any;
+  businessPriorities?: any;
+  realisticDataPatterns?: any;
+  genericPatternDetection?: any;
 }
 
 export type Entity = EntityNode;

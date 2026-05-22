@@ -3,8 +3,22 @@ import { z } from 'zod';
 export const EntityAttributeSchema = z.object({
   name: z.string().describe("Name of the attribute (e.g., 'email', 'price')"),
   type: z.enum(["string", "number", "boolean", "date", "reference", "json"]).describe("Data type of the attribute"),
-  isRequired: z.boolean().describe("Whether this attribute is required")
-});
+  isRequired: z.boolean().describe("Whether this attribute is required"),
+  uiComponent: z.enum(["Input", "Textarea", "Switch", "DatePicker", "Select", "NumberInput", "Combobox", "Checkbox", "Radio", "Multiselect"]).optional().describe("UI component to use for this field"),
+  enumValues: z.array(z.string()).optional().describe("For Select/Combobox/Radio/Multiselect components, provide the enum values (e.g., ['Low', 'Medium', 'High', 'Critical'] for priority)")
+}).refine(
+  (data) => {
+    // If uiComponent is a select-like component, enumValues must be provided
+    if (data.uiComponent && ["Select", "Combobox", "Radio", "Multiselect"].includes(data.uiComponent)) {
+      return data.enumValues && data.enumValues.length > 0;
+    }
+    return true;
+  },
+  {
+    message: "enumValues must be provided when uiComponent is Select, Combobox, Radio, or Multiselect",
+    path: ["enumValues"]
+  }
+);
 
 export const EntitySchema = z.object({
   name: z.string().describe("Name of the entity (e.g., 'User', 'Invoice')"),
@@ -41,7 +55,13 @@ export const AppUnderstandingSchema = z.object({
   authRequirements: z.object({
     needsAuth: z.boolean(),
     roles: z.array(z.string()).describe("Required user roles (e.g., ['admin', 'user'])")
-  }).describe("Authentication and RBAC requirements")
+  }).describe("Authentication and RBAC requirements"),
+  operationalContext: z.any().optional().describe("Operational context including scale, team size, data volume"),
+  realisticKPIs: z.any().optional().describe("Realistic KPI definitions based on business context"),
+  roleBasedDashboards: z.any().optional().describe("Role-specific dashboard configurations"),
+  businessPriorities: z.any().optional().describe("Business priorities with urgency levels"),
+  realisticDataPatterns: z.any().optional().describe("Realistic data patterns for mock data generation"),
+  genericPatternDetection: z.any().optional().describe("Detection results for generic patterns")
 });
 
 export type AppUnderstanding = z.infer<typeof AppUnderstandingSchema>;
