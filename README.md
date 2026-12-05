@@ -96,7 +96,7 @@ npm run dev:full
 
 ---
 
-## ⚡ Unified Development Scripts
+## Unified Development Scripts
 
 Run these core scripts directly from the workspace root directory:
 
