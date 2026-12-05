@@ -1,4 +1,4 @@
-# 🌌 OneAtlas.dev — Full-Stack AI Application Synthesizer
+# OneAtlas.dev — Full-Stack AI Application Synthesizer
 
 Welcome to the central repository for **OneAtlas.dev**, production-ready full-stack AI application synthesizer. OneAtlas transforms natural language user prompts into high-fidelity, strictly-typed schemas, database engines, serverless API routers, and dynamic web application interfaces instantly.
 
@@ -24,16 +24,16 @@ graph TD
 
 ## 📂 Codebase Mapped Directory Structure
 
-### 🎨 1. Frontend Web Client (`/src`)
+###  1. Frontend Web Client (`/src`)
 * **[src/app/page.tsx](file:///c:/Users/aayan/OneAtlas.dev_Team3/src/app/page.tsx)**: The dynamic landing experience featuring three-dimensional canvas mesh networks.
 * **[src/app/dashboard](file:///c:/Users/aayan/OneAtlas.dev_Team3/src/app/dashboard)** & **[src/app/builder](file:///c:/Users/aayan/OneAtlas.dev_Team3/src/app/builder)**: Core developer workspace and drag-and-drop preview modules.
 * **[src/components/landing/hero-canvas.tsx](file:///c:/Users/aayan/OneAtlas.dev_Team3/src/components/landing/hero-canvas.tsx)**: Real-time grid-glowing particle system backdrop.
 
-### ⚙️ 2. Edge API & Serverless Services (`/OneaAtlas-Backend/apps`)
+###  2. Edge API & Serverless Services (`/OneaAtlas-Backend/apps`)
 * **[apps/api](file:///c:/Users/aayan/OneAtlas.dev_Team3/OneaAtlas-Backend/apps/api)**: Edge Router API endpoints. Contains Clerk webhook handlers and CF worker routers.
 * **[api/v1/.../generate/route.ts](file:///c:/Users/aayan/OneAtlas.dev_Team3/OneaAtlas-Backend/apps/api/src/app/api/v1/orgs/%5BorgId%5D/projects/%5BprojectId%5D/generate/route.ts)**: Implements the **Server-Sent Events (SSE)** streaming protocol to pipe structured progress telemetry directly to the browser.
 
-### 🧠 3. Modular Workspaces & Packages (`/OneaAtlas-Backend/packages`)
+###  3. Modular Workspaces & Packages (`/OneaAtlas-Backend/packages`)
 * **[@oneatlas/ai](file:///c:/Users/aayan/OneAtlas.dev_Team3/OneaAtlas-Backend/packages/ai)**: The gateway wrapping Anthropic, DeepSeek, Google Gemini, and OpenAI with automated fallbacks, exponential retries, and Redis response caching.
 * **[@oneatlas/db](file:///c:/Users/aayan/OneAtlas.dev_Team3/OneaAtlas-Backend/packages/db)**: Prisma relational client containing full schemas for Users, Billing Plans, Projects, Deployments, and Event Automation Workflows.
 * **[@oneatlas/shared](file:///c:/Users/aayan/OneAtlas.dev_Team3/OneaAtlas-Backend/packages/shared)**: Shared schemas, Zod validators, and standard exception definitions.
