@@ -109,12 +109,6 @@ Run these core scripts directly from the workspace root directory:
 
 ---
 
-## 🤝 Project Contribution Boundaries
-
-* **AI Gateway Abstractions**: Located in [OneaAtlas-Backend/packages/ai](file:///c:/Users/aayan/OneAtlas.dev_Team3/OneaAtlas-Backend/packages/ai).
-* **Database Models & Client**: Located in [OneaAtlas-Backend/packages/db](file:///c:/Users/aayan/OneAtlas.dev_Team3/OneaAtlas-Backend/packages/db).
-* **SSE Endpoint / Middleware**: Located in [OneaAtlas-Backend/apps/api](file:///c:/Users/aayan/OneAtlas.dev_Team3/OneaAtlas-Backend/apps/api).
-
 ---
 
 ## 📜 License
