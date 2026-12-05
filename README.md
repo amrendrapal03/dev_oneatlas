@@ -1,6 +1,6 @@
 # 🌌 OneAtlas.dev — Full-Stack AI Application Synthesizer
 
-Welcome to the central repository for **OneAtlas.dev**, a premium, production-ready full-stack AI application synthesizer. OneAtlas transforms natural language user prompts into high-fidelity, strictly-typed schemas, database engines, serverless API routers, and dynamic web application interfaces instantly.
+Welcome to the central repository for **OneAtlas.dev**, production-ready full-stack AI application synthesizer. OneAtlas transforms natural language user prompts into high-fidelity, strictly-typed schemas, database engines, serverless API routers, and dynamic web application interfaces instantly.
 
 ---
 
